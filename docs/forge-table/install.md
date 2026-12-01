@@ -68,7 +68,7 @@ in [Hosting for a group](hosting.md).
    your server's DNS name, without `https://` or a path.
 2. From that directory, run `docker compose up -d`. Compose pulls the published image. Caddy gets and renews the
    HTTPS certificate. Only Caddy publishes ports; Forge Table stays on the Docker network. The first start can take
-   longer while images download and the certificate is issued. Check `docker compose logs` if it does not come up.
+   longer while images download and the certificate is issued. Check `docker compose logs` if it doesn't come up.
 3. Create your first admin account:
    ```sh
    docker compose exec forge-table java -cp "lib/*" forge.bridge.Main --users add ana --admin --data /data
@@ -83,7 +83,7 @@ Keep unrelated containers off the `table` network, and never publish the router'
 
 Stop with `docker compose down`. That keeps accounts, decks, results and saved games in `forge-table-data`;
 `docker compose down --volumes` deletes them. Back up the volume before upgrading. To upgrade, pull the new image
-and run `docker compose up -d --pull always --force-recreate`. Do not move or rename the Compose directory without
+and run `docker compose up -d --pull always --force-recreate`. Don't move or rename the Compose directory without
 keeping its project name (`-p`), or Compose will use different named volumes.
 
 ### Building your own image
@@ -123,8 +123,8 @@ or the same thing with [compose.solo.yaml](../../forge-gui-bridge/docker/compose
 
 For an existing login provider, [compose.oidc.yaml](../../forge-gui-bridge/docker/compose.oidc.yaml) keeps the
 oauth2-proxy setup. Use `docker compose -f compose.oidc.yaml up -d` after configuring its provider and secret file,
-and put your TLS terminator in front. This was previously `compose.yaml`: existing installations should use this
-file to keep their login setup, not switch to the new default by accident. Read [Hosting for a group](hosting.md)
+and put your TLS terminator in front. This file used to be `compose.yaml`, so an existing install should move to it
+to keep its login setup instead of landing on the new default by accident. Read [Hosting for a group](hosting.md)
 before changing a running server's sign-in mode.
 
 ## From source

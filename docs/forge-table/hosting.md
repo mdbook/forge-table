@@ -5,7 +5,7 @@ The router serves everyone from one site: a lobby, each person's decks and games
 ## Start with Forge Table accounts
 
 The [default Docker Compose stack](../../forge-gui-bridge/docker/compose.yaml) uses `FT_AUTH=users`. Caddy
-handles HTTPS and supplies the real client address. You do not need a login provider or an OAuth client.
+handles HTTPS and supplies the real client address. You don't need a login provider or an OAuth client.
 
 1. Follow [Docker install](install.md#docker): set your domain in the example settings, then run
    `docker compose up -d` from `forge-gui-bridge/docker/`. Compose pulls the published image.
@@ -17,7 +17,7 @@ handles HTTPS and supplies the real client address. You do not need a login prov
 
 Keep ports 8790 and 8799 unpublished and keep unrelated containers off the `table` network. Run the checks at the
 end of this page before inviting people. If you already ran the old oauth2-proxy `compose.yaml`, use
-`compose.oidc.yaml` to keep that setup. Do not start both stacks against the same data volume.
+`compose.oidc.yaml` to keep that setup. Don't start both stacks against the same data volume.
 
 ## Other sign-in choices
 

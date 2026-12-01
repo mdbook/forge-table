@@ -128,18 +128,18 @@ both as off.
 | `--test-prefs` | `FT_TEST_PREFS` | off | Deterministic Forge preferences for tests (no online image fetching, one game per match), and card art off. Never use it on a real profile. |
 | `--config FILE` | `FT_CONFIG` | none | Read settings from this file (see above). Has no `FT_` key of its own inside the file. |
 
-Text logs are operator diagnostics, not browser replays. They include player names and private game information
-(such as drawn cards); restrict access to their directory and tell players when enabling them. They are never
-served to browsers or uploaded by Forge Table, and are independent of the Neural training-upload toggle. Leave
-the directory unset to write nothing. To keep diagnostics next to Neural trajectories, set it to
+Text logs are for the operator to debug with; a browser can't replay them. They include player names and private
+game information, such as the cards each player drew, so restrict access to their directory and tell players before
+you turn them on. Forge Table never serves them to browsers or uploads them, and the Neural training-upload switch
+doesn't affect them. Leave the directory unset to write nothing. To keep them next to Neural trajectories, set it to
 `<data>/neural-games/logs`, a sibling of `traj/`, **not inside the upload queue**.
 
-Names start with the router's game id and the engine game number (`<id>-g<number>-<unique>.game.log`), so they can
-be correlated with the lobby id, `child.log` and the trajectory's time window. A resume/restart creates another
-unique file rather than overwriting the old one. Each entry is persisted as it arrives, in chronological order,
-including entries already recorded before the game view attached. This also keeps logs for unfinished games.
-Only `*.game.log` regular files are pruned; trajectories and other files are left alone. If retention removes an
-older game still playing, its writer stops rather than recreating the file. I/O errors warn without stopping play.
+File names start with the router's game id and the engine game number (`<id>-g<number>-<unique>.game.log`), so you
+can match a log to its lobby id, its `child.log` and the trajectory's time window. A resumed or restarted game gets a
+new file and leaves the old one alone. Each entry is written as it arrives, in order, including entries recorded
+before the game view attached, so unfinished games keep their logs too. Pruning only touches `*.game.log` regular
+files; trajectories and other files are left alone. If pruning deletes the log of a game that's still playing, that
+game stops writing its log instead of recreating the file. An I/O error logs a warning and the game goes on.
 
 ### Fixed in code
 

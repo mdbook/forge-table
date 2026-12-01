@@ -44,7 +44,7 @@ lines before it). It carries `{port, token, userDir, url}`. Open `url` in a brow
 | `--card-art curated\|printed\|off` | Card images (below). Default `curated`; `off` with `--test-prefs`. |
 | `--card-image-map FILE` | Use this `card_images.json` (e.g. the mtg repo's `data/card_images.json`) instead of building one. |
 | `--speed X` | Initial motion speed. `0` is Instant, which also turns pacing off. |
-| `--record FILE` | Append every server→client message to `FILE` as JSONL. Use this to make replay fixtures. |
+| `--record FILE` | Append every server-to-client message to `FILE` as JSONL. Use this to make replay fixtures. |
 | `--test-prefs` | Deterministic test preferences. Never use it against a real profile. |
 | `--debug` | Log every outbound message to stderr. |
 
@@ -242,7 +242,7 @@ reminds you at startup while it's on). Going back is putting `FT_TRUST_PROXY_HEA
   repeated or empty is `400`. Under `--require-group`, a repeated groups header is `400`; an empty one or
   no membership is `403`.
 - **The listening port is the identity boundary.** Whoever can reach it can claim any user name with the
-  header, so only the reverse proxy may reach it (see the hand-off).
+  header, so only the reverse proxy may reach it (see **Deploying behind a login proxy**).
 - Local mode: `/api/*`, images and the socket need the router token, sent as the `X-Forge-Table-Token`
   header, the `ft` cookie or `?t=`. Static game files are open, as in the plain sidecar.
 - Users see, open and end only their own games. Another user's game is `403`, an unknown one `404`.
@@ -362,7 +362,7 @@ the LAN); any proxy that meets the header rules in step 4 works. Reference files
    It needs Java 21 at `/usr/bin/java` (the unit's `ExecStart`; systemd 252 won't expand a variable there). `--bind` is the host's own private address (or `127.0.0.1` if the proxy runs
    on the same host); the router refuses wildcards and public addresses outright. Optional:
    `FT_REQUIRE_GROUP=<group>`.
-2. **Firewall. `<P>` is the identity boundary:** anything that can reach it can claim any user name with the
+2. **Firewall. The router's port (`<P>` below) is the identity boundary:** anything that can reach it can claim any user name with the
    header.
    - Firewall `<P>` on the host so that **only Caddy's address** can connect (e.g. an nftables rule accepting
      `ip saddr <caddy-ip> tcp dport <P>` and dropping the rest), and verify it with check (e) below.
@@ -408,8 +408,8 @@ the LAN); any proxy that meets the header rules in step 4 works. Reference files
    - The default of 1536 MB per game can overcommit against that worst case; `--game-mb 2048` makes the cap
      strict.
    - Without `--max-matches`, the cap is `floor((RAM − 2048 MB) / --game-mb)`. RAM is the container's memory
-     limit (or the machine's) (the JVM reads the cgroup limit), so setting the limit sets the cap. Examples at 2048 MB per game:
-     8 GB → 3 games, 16 GB → 7, 32 GB → 15.
+     limit if it has one, else the machine's; the JVM reads the cgroup limit, so setting the limit sets the cap.
+     At 2048 MB per game that's 3 games on 8 GB, 7 on 16 GB and 15 on 32 GB.
    - The reference unit sets `--max-matches` from `FT_MAX_MATCHES` explicitly. Per user: `--max-per-user`
      (default 3).
 6. **Network out.** Card art comes from Scryfall (`data.scryfall.io` once for the 80 MB bulk index, then

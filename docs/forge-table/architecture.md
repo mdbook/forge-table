@@ -46,10 +46,11 @@ server's `/img/card/` and `/img/crop/` endpoints.
 `forge-gui-web/protocol` holds the message types, including properties generated from Forge's `TrackableProperty`.
 `forge-gui-web/tests` holds the Playwright tests, which replay recorded sessions without a server.
 
-Temporary zone choices (graveyard, exile, library and other zones) travel in the prompt's `zones` field, alongside
-its computed legal choices. The client opens and sorts the zone strip only when that prompt reaches the playhead,
-after the preceding model patches. Waiting prompts do not open the strip, and non-legal cards remain inspectable
-but do not submit a choice. Older recorded sessions can still use `notice{zones}`.
+When a prompt asks the player to pick from a zone (graveyard, exile, library and so on), the zone's cards come in
+the prompt's `zones` field along with the legal choices. The client opens and sorts the zone strip only once its
+animations catch up to that prompt, after the model updates queued ahead of it. A prompt that's still waiting
+doesn't open the strip, and cards that aren't legal choices can be inspected but not picked. Older recorded sessions
+can still use `notice{zones}`.
 
 ## The sidecar
 

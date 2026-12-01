@@ -38,7 +38,7 @@ or with Wizards of the Coast (see [NOTICE](NOTICE)).
 
 You need **Java 17 or newer**, about **1.5 GB of free RAM per game**, and a browser with WebGL.
 Chromium is tested; other current browsers should work. Nothing to configure for one player on your own computer,
-and you do not need to clone this repository.
+and you don't need to clone this repository.
 
 1. Download the latest `forge-table-<build>.zip` from the
    [Releases page](https://github.com/mdbook/forge-table/releases) and unzip it.
@@ -78,9 +78,9 @@ From [forge-gui-bridge/docker/](forge-gui-bridge/docker/) (get `compose.yaml`, `
 3. Open `https://<your-domain>/`, sign in, and share that address with your friend. Start a two-player game in the
    lobby. Give your friend their password privately; there is no public sign-up.
 
-No token URL or log filtering is needed. Caddy gets the HTTPS certificate on first start. If the site does not
+There's no token link to dig out of the logs. Caddy gets the HTTPS certificate on first start. If the site doesn't
 open, check `docker compose logs` and your domain's DNS and firewall. Stop with `docker compose down`;
-accounts, decks and saved games stay in the named volume. Do not add `--volumes` unless you mean to delete them.
+accounts, decks and saved games stay in the named volume. Don't add `--volumes` unless you mean to delete them.
 
 ## Configuration
 
@@ -98,7 +98,7 @@ The optional [compose.oidc.yaml](forge-gui-bridge/docker/compose.oidc.yaml) is f
 
 **Play in any modern browser.** Pick a deck and an opponent from the bundled ones, or import your own.
 
-**Play friends, not just the computer.** The lobby lets people sign in with accounts you create, open a table and
+**Play your friends or the computer.** The lobby lets people sign in with accounts you create, open a table and
 start a game. Several games can run at once, each in its own process.
 
 ![The lobby: two games in progress, one starting, an open table from a friend](docs/images/lobby.png)
