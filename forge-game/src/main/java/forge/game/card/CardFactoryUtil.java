@@ -2987,6 +2987,7 @@ public class CardFactoryUtil {
                     Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
                     CardZoneTable zoneMovements = AbilityKey.addCardZoneTableParams(moveParams, this);
 
+                    AbilityKey.addFaceDownExileParam(moveParams, getActivatingPlayer()); // forge-table
                     final Card c = game.getAction().exile(getHostCard(), this, moveParams);
                     zoneMovements.triggerChangesZoneAll(game, this);
 

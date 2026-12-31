@@ -476,6 +476,12 @@ public class GameAction {
             }
         }
 
+        // forge-table: turned over before zoneTo.add, which already tells the clients about the card
+        if (zoneTo.is(ZoneType.Exile) && params != null && params.get(AbilityKey.FaceDownExile) instanceof PlayerCollection mayLook) {
+            copied.turnFaceDown(true);
+            mayLook.forEach(copied::addMayLookFaceDownExile);
+        }
+
         if (mergedCards != null) {
             // Move components of merged permanent here
             // Also handle 723.3e and 903.9a

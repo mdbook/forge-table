@@ -506,7 +506,7 @@ public final class ViewProjector {
             final Set<Integer> hand = new java.util.HashSet<>();
             zoneCards(p, TrackableProperty.Hand).forEach(cv -> hand.add(cv.getId()));
             final Set<Integer> all = new java.util.HashSet<>(hand);
-            // In no zone yet, or exiled face up: the engine turns a card foretold or exiled face down over after its move.
+            // In no zone yet, or exiled face up: watched until the resolution ends, in case it is turned over after its move.
             final Set<Integer> leaving = new java.util.HashSet<>();
             final Set<Integer> secret = new java.util.HashSet<>();
             for (final int id : lastHands.getOrDefault(key, Set.of())) {

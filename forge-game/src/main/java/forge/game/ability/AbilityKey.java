@@ -4,8 +4,10 @@ import forge.game.GameEntity;
 import forge.game.card.Card;
 import forge.game.card.CardZoneTable;
 import forge.game.player.Player;
+import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -71,6 +73,7 @@ public enum AbilityKey {
     Explorer("Explorer"),
     ExtraDraws("ExtraDraws"),
     ExtraTurn("ExtraTurn"),
+    FaceDownExile("FaceDownExile"), // forge-table: see addFaceDownExileParam
     ETB("ETB"),
     Fighter("Fighter"),
     Fighters("Fighters"),
@@ -204,6 +207,14 @@ public enum AbilityKey {
 
         runParams.put(Map, map);
         return runParams;
+    }
+
+    /**
+     * forge-table: a card this move puts into exile is face down before it is there, so no zone event shows its face.
+     * {@code mayLook} are the players who may look at it.
+     */
+    public static void addFaceDownExileParam(Map<AbilityKey, Object> params, Player... mayLook) {
+        params.put(FaceDownExile, new PlayerCollection(Arrays.asList(mayLook)));
     }
 
     public static CardZoneTable addCardZoneTableParams(Map<AbilityKey, Object> params, SpellAbility sa) {

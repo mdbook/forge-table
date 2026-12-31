@@ -85,8 +85,10 @@ public class DigMultipleEffect extends SpellAbilityEffect {
                             Localizer.getInstance().getMessage("lblChooseCards"), chooseOptional);
 
                     if (!chosen.isEmpty()) {
-                        game.getAction().reveal(chosen, chooser, true,
-                                Localizer.getInstance().getMessage("lblPlayerPickedCardFrom", chooser.getName()));
+                        if (!sa.hasParam("ExileFaceDown")) { // forge-table: as DigEffect, a face-down pick isn't shown
+                            game.getAction().reveal(chosen, chooser, true,
+                                    Localizer.getInstance().getMessage("lblPlayerPickedCardFrom", chooser.getName()));
+                        }
                         break;
                     }
                     if (chooseOptional) break;
@@ -128,7 +130,11 @@ public class DigMultipleEffect extends SpellAbilityEffect {
                                     c.setTapped(true);
                                 }
                             }
-                            c = game.getAction().moveTo(zone, c, sa);
+                            Map<AbilityKey, Object> moveParams = AbilityKey.newMap();
+                            if (sa.hasParam("ExileFaceDown")) { // forge-table
+                                AbilityKey.addFaceDownExileParam(moveParams);
+                            }
+                            c = game.getAction().moveTo(zone, c, sa, moveParams);
                         }
                         if (!origin.equals(c.getZone().getZoneType())) {
                             table.put(origin, c.getZone().getZoneType(), c);

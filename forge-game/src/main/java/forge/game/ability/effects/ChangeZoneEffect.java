@@ -734,6 +734,13 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                     handleExiledWith(gameCard, sa);
                 }
 
+                if (sa.hasParam("ExileFaceDown") || sa.hasParam("FaceDown")) { // forge-table
+                    if (sa.hasParam("WithMayLook") || sa.hasParam("Foretold")) {
+                        AbilityKey.addFaceDownExileParam(moveParams, activator);
+                    } else {
+                        AbilityKey.addFaceDownExileParam(moveParams);
+                    }
+                }
                 movedCard = game.getAction().moveTo(destination, gameCard, libPos, sa, moveParams);
 
                 if (destination.equals(ZoneType.Exile) && lastStateBattlefield.contains(gameCard) && hostCard.equals(gameCard)) {
@@ -1416,6 +1423,13 @@ public class ChangeZoneEffect extends SpellAbilityEffect {
                 else if (destination.equals(ZoneType.Exile)) {
                     if (!c.canExiledBy(sa, true)) {
                         continue;
+                    }
+                    if (sa.hasParam("ExileFaceDown")) { // forge-table
+                        if (sa.hasParam("WithMayLook") || sa.hasParam("Foretold")) {
+                            AbilityKey.addFaceDownExileParam(moveParams, sa.getActivatingPlayer());
+                        } else {
+                            AbilityKey.addFaceDownExileParam(moveParams);
+                        }
                     }
                     movedCard = game.getAction().exile(c, sa, moveParams);
 

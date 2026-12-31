@@ -404,6 +404,13 @@ public class DigEffect extends SpellAbilityEffect {
                                 moveParams.put(AbilityKey.CounterTable, table);
                             }
                         }
+                        if (sa.hasParam("ExileFaceDown")) { // forge-table
+                            if (sa.hasParam("WithMayLook")) {
+                                AbilityKey.addFaceDownExileParam(moveParams, activator);
+                            } else {
+                                AbilityKey.addFaceDownExileParam(moveParams);
+                            }
+                        }
                         c = game.getAction().moveTo(c.getController().getZone(destZone1), c, sa, moveParams);
                         if (destZone1.equals(ZoneType.Battlefield)) {
                             if (addToCombat(c, sa, "Attacking", "Blocking")) {

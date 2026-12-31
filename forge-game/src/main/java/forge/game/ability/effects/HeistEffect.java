@@ -48,6 +48,7 @@ public class HeistEffect extends SpellAbilityEffect {
             if (!chosenCard.canExiledBy(sa, true)) {
                 continue;
             }
+            AbilityKey.addFaceDownExileParam(moveParams, player); // forge-table
             Card exiled = game.getAction().moveTo(ZoneType.Exile, chosenCard, sa, moveParams);
             exiled.turnFaceDown(true);
             exiled.addMayLookFaceDownExile(player);
