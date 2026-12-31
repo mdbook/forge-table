@@ -219,6 +219,32 @@ public class RouterInviteTest {
         assertTrue(released, "the socket closed: offline a minute later");
     }
 
+    /** A router restart keeps the players' shown names with their game: nobody turns into their login. */
+    @Test
+    public void namesOutliveARestart() throws Exception {
+        final Router.Options o = options();
+        o.nameHeader = NAME;
+        start(o);
+        final String[] alice = {USER, "asmith1987", NAME, "Alice Smith", "Content-Type", "application/json"};
+        final String[] bob = {USER, "bjones", NAME, "Bob Jones", "Content-Type", "application/json"};
+        final JsonObject g = json(send("POST", "/api/matches", "{\"mode\":\"pvp\",\"deck\":\"shared-deck\"}", alice));
+        final HttpResponse<String> joined = send("POST", "/api/join", "{\"code\":\"" + code(g) + "\",\"deck\":\"shared-deck\"}", bob);
+        assertEquals(joined.statusCode(), 200, joined.body());
+        final String players = json(joined).getAsJsonArray("players").toString();
+        assertEquals(players, "[{\"seat\":0,\"name\":\"Alice\"},{\"seat\":1,\"name\":\"Bob\"}]");
+        final Router before = router;
+        router = new Router(o, stub); // the next run, over the games the host kept
+        router.start();
+        try {
+            for (final String[] who : new String[][] {alice, bob}) {
+                final JsonObject row = json(send("GET", "/api/matches", null, who)).getAsJsonArray("matches").get(0).getAsJsonObject();
+                assertEquals(row.getAsJsonArray("players").toString(), players);
+            }
+        } finally {
+            before.stop();
+        }
+    }
+
     /** Only a real WebSocket upgrade counts as at the table: plain GETs of /ws on a kept-alive connection pin nobody online. */
     @Test
     public void plainGetsOfTheSocketPathDontPinYouOnline() throws Exception {

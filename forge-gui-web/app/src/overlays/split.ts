@@ -22,6 +22,13 @@ export function open(r: Rules, a: number[], i: number): boolean {
   return true;
 }
 
+/** The combat rule in a sentence for the panel (the same one `open` applies). */
+export function ruleText(r: Pick<Rules, 'rule' | 'defender'>): string {
+  if (r.rule === 'inOrder') return 'Each blocker needs lethal before the next one takes any.';
+  if (r.rule === 'lethalFirst' && r.defender) return 'Blockers need lethal before the player can take any.';
+  return 'Split it any way you like.';
+}
+
 /** Drop what items no longer open hold (Swing's checkDamageQueue), keeping each minimum. */
 function settle(r: Rules, a: number[]): number[] {
   const out = a.slice();

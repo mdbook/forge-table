@@ -532,4 +532,35 @@ describe('identical permanents group (QA: board flood)', () => {
     expect(l.cards.get('l0')!.count).toBe(4);
     expect(l.cards.get('l2')!.count).toBeUndefined();
   });
+  it('a gained keyword splits a card out; the same keywords in another order do not', () => {
+    const soldier = (id: string, ...keywords: string[]) =>
+      creature(id, 'p0', { token: true, state: { face: 'Original', name: 'Soldier', type: { super: [], core: ['Creature'], sub: [] }, keywords: keywords.map((title) => ({ title })) } });
+    const cards = [soldier('c1'), soldier('c2', 'Flying'), soldier('c3'), soldier('c4', 'Haste', 'Hexproof'), soldier('c5', 'Hexproof', 'Haste')];
+    const l = computeLayout({ model: model({ battlefield: cards.map((c) => c.id) }, { battlefield: [] }, cards), viewer: 'p0' });
+    expect(l.cards.get('c1')!.count).toBe(2);
+    expect(l.cards.get('c3')!.under).toBe(true);
+    expect(l.cards.get('c2')!.count).toBeUndefined();
+    expect(l.cards.get('c2')!.under).toBeUndefined();
+    expect(l.cards.get('c4')!.count).toBe(2);
+  });
+});
+
+describe('an Aura on an attached Equipment', () => {
+  const bear = creature('bear', 'p1');
+  const sword = creature('sword', 'p1', { entityAttachedTo: 'bear' });
+  const aura = creature('aura', 'p0', { entityAttachedTo: 'sword' });
+  for (const viewer of ['p0', 'p1'] as const) {
+    it(`has a place for ${viewer}: mine on the opponent's Equipment`, () => {
+      const l = computeLayout({ model: model({ battlefield: ['aura'] }, { battlefield: ['bear', 'sword'] }, [bear, sword, aura]), viewer });
+      expect(l.cards.get('aura')!.z).toBeLessThan(l.cards.get('sword')!.z);
+    });
+    it(`has a place for ${viewer}: the Equipment changed sides after it`, () => {
+      const l = computeLayout({ model: model({ battlefield: ['aura', 'sword'] }, { battlefield: ['bear'] }, [bear, { ...sword, controller: 'p0' }, aura]), viewer });
+      expect(l.cards.has('aura')).toBe(true);
+    });
+  }
+  it('ends when two attachments name each other', () => {
+    const l = computeLayout({ model: model({ battlefield: ['a', 'b'] }, { battlefield: [] }, [creature('a', 'p0', { entityAttachedTo: 'b' }), creature('b', 'p0', { entityAttachedTo: 'a' })]), viewer: 'p0' });
+    expect(l.cards.has('a')).toBe(false);
+  });
 });

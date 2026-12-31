@@ -1,0 +1,13 @@
+# Reveal fixture (RevealedHandTest): Duress reveals the AI's hand, then Chittering Rats makes it put a card of its own
+# choice on top of its library; which one must stay hidden from me.
+humanlife=20
+ailife=20
+turn=3
+activeplayer=human
+activephase=MAIN1
+humanhand=Duress;Chittering Rats
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humanbattlefield=Swamp;Swamp;Swamp;Swamp
+aihand=Counterspell;Grizzly Bears;Island;Hill Giant
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aibattlefield=Mountain

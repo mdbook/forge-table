@@ -109,6 +109,15 @@ public class RouterTest {
         @Override
         public void close() { games.clear(); }
 
+        /** Game id → what the router asked to keep with it (who sits where). */
+        final Map<String, JsonObject> facts = new ConcurrentHashMap<>();
+
+        @Override
+        public void remember(final String id, final JsonObject f) { facts.put(id, f); }
+
+        @Override
+        public JsonObject remembered(final String id) { return facts.get(id); }
+
         // Two people: a game "runs" at once; decks are by user; concessions are recorded.
         final java.util.Set<String> pvpIds = ConcurrentHashMap.newKeySet();
         /** Game id → "user:deck" handed to seat 1. */
@@ -323,7 +332,7 @@ public class RouterTest {
             if (host != null) {
                 r.headers().set("Host", host);
             }
-            return Router.origin(r, publicUrl);
+            return Router.origin(r, publicUrl, false);
         };
         assertEquals(of.apply("table.example.org", null), "https://table.example.org");
         assertEquals(of.apply("TABLE.example.org", null), "https://table.example.org");
@@ -335,6 +344,9 @@ public class RouterTest {
         assertEquals(of.apply("other.example.org", "https://table.example.org"), "https://other.example.org");
         assertEquals(of.apply("localhost.evil.com", null), "https://localhost.evil.com");
         assertEquals(of.apply("127.0.0.1:9", null), "http://127.0.0.1:9");
+        assertEquals(of.apply("192.168.1.20:8790", null), "https://192.168.1.20:8790");
+        assertEquals(of.apply("192.168.1.20:8790", "http://192.168.1.20:8790"), "http://192.168.1.20:8790", "the public URL's own scheme");
+        assertEquals(of.apply("1.20:8790", "http://192.168.1.20:8790"), "https://1.20:8790", "the whole host only");
         assertEquals(Router.parse(new String[] {"--public-url", "HTTPS://Table.example.org/"}).publicUrl, "https://table.example.org");
         expectThrows(IllegalArgumentException.class, () -> Router.parse(new String[] {"--public-url", "https://x.org/\"><b>"}));
         expectThrows(IllegalArgumentException.class, () -> Router.parse(new String[] {"--public-url", "ftp://x.org"}));
@@ -985,10 +997,12 @@ public class RouterTest {
         final Router.Options o = proxied();
         o.waitingMs = 200;
         o.waitingTickMs = 60_000;
+        o.inviteMs = 100;
         final StubHost stub = new StubHost();
         router = new Router(o, stub);
         router.start();
         final String lonely = json(post("alice", "/api/matches", "{\"mode\":\"pvp\",\"deck\":\"burn\"}")).get("id").getAsString();
+        o.inviteMs = 60_000;
         final JsonObject g = json(post("alice", "/api/matches", "{\"mode\":\"pvp\",\"deck\":\"burn\"}"));
         assertEquals(post("bob", "/api/join", "{\"code\":\"" + code(g) + "\",\"deck\":\"bob-deck\"}").statusCode(), 200);
         final String ai = id(create("alice", "{}"));
@@ -999,6 +1013,41 @@ public class RouterTest {
         assertTrue(stub.games.containsKey(ai));
         router.reapWaiting(); // the ended one is forgotten, not ended twice
         assertTrue(stub.games.containsKey(g.get("id").getAsString()));
+    }
+
+    /** A new link made late is good for its whole countdown, past the time an unjoined game is ended after. */
+    @Test
+    public void aWaitingGameLastsAsLongAsItsLink() throws Exception {
+        final Router.Options o = proxied();
+        o.waitingMs = 200;
+        o.waitingTickMs = 60_000;
+        o.inviteMs = 100;
+        final StubHost stub = new StubHost();
+        router = new Router(o, stub);
+        router.start();
+        final String id = json(post("alice", "/api/matches", "{\"mode\":\"pvp\",\"deck\":\"burn\"}")).get("id").getAsString();
+        o.inviteMs = 60_000;
+        final JsonObject again = json(post("alice", "/api/matches/" + id + "/invite", "{}"));
+        Thread.sleep(300);
+        router.reapWaiting();
+        assertTrue(stub.games.containsKey(id), "its link still counts down");
+        assertEquals(post("bob", "/api/join", "{\"code\":\"" + code(again) + "\",\"deck\":\"bob-deck\"}").statusCode(), 200);
+    }
+
+    /** A game that died before anyone joined says so: no link, no direct invite, no new link. */
+    @Test
+    public void aCrashedWaitingGameHasNoInvite() throws Exception {
+        final StubHost stub = new StubHost();
+        router = new Router(proxied(), stub);
+        router.start();
+        final JsonObject g = json(post("alice", "/api/matches", "{\"mode\":\"pvp\",\"deck\":\"burn\"}"));
+        final String id = g.get("id").getAsString();
+        stub.games.computeIfPresent(id, (k, x) -> new GameHost.Game(x.id(), x.owner(), GameHost.Status.CRASHED, x.created(), "boom"));
+        final JsonObject row = find(listFor("alice"), id);
+        assertEquals(row.get("status").getAsString(), "crashed");
+        assertFalse(row.has("invite"), row.toString());
+        assertEquals(post("bob", "/api/join", "{\"code\":\"" + code(g) + "\",\"deck\":\"bob-deck\"}").statusCode(), 404);
+        assertEquals(post("alice", "/api/matches/" + id + "/invite", "{}").statusCode(), 404, "a new link would be dead too");
     }
 
     /** GET /api/decks: the shared decks and your own, never another user's. */

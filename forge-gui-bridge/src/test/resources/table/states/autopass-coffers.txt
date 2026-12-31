@@ -1,0 +1,12 @@
+# Auto-pass fixture (AutoPassTest): the AI's main phase. Annihilate costs {3}{B}{B} and I have four Swamps, but two of
+# them into Cabal Coffers ({2},{T}: {B} for each Swamp) make four more, so it is castable and auto-skip must stop.
+humanlife=20
+ailife=20
+turn=2
+activeplayer=ai
+activephase=MAIN1
+humanhand=Annihilate
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humanbattlefield=Swamp;Swamp;Swamp;Swamp;Cabal Coffers
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aibattlefield=Island;Island;Wind Drake

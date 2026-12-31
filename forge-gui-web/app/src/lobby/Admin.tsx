@@ -1,7 +1,8 @@
 /**
  * The lobby's Admin sheet (admins only; the server checks every admin call itself): the server at a glance, every
  * user's games (who plays whom, with what, how far along, who is at the table) with an End per row, and, set apart at
- * the bottom, "Update now", which warns every open game, ends them all after a countdown and restarts the server.
+ * the bottom, "Update now", which warns every open game and restarts the server after a countdown (the games it can't
+ * keep end).
  */
 import { useState } from 'react';
 import { STATUS_LABEL, type AdminList, type AdminMatch, type AdminServer, type LobbyApi } from './api';
@@ -13,10 +14,25 @@ import { ageText } from './pvp';
 /** The warning games get before "Update now" restarts the server (the server's default countdown). */
 export const UPDATE_COUNTDOWN_S = 60;
 
-/** The Update now confirmation: how many games are open, and what happens to them (only a guest's game ends). */
-export function updateConfirmText(n: number): string {
-  if (n === 0) return 'Restart the server now? No game is open.';
-  return `Restart the server in ${UPDATE_COUNTDOWN_S} s? ${n === 1 ? '1 game is' : `${n} games are`} open. Saved games resume after it; games with a guest end.`;
+/**
+ * What a restart does to the open games, as the router decides it: one with a guest, or that nobody has joined yet, ends
+ * (paused or not); the others are saved and resume.
+ */
+export function updateEffect(matches: AdminMatch[]): { ends: number; saved: number } {
+  const open = matches.filter((m) => m.status !== 'stopping' && m.status !== 'crashed');
+  const ends = open.filter((m) => m.waiting || adminMode(m) === 'guest').length;
+  return { ends, saved: open.filter((m) => m.status !== 'paused' && !m.waiting && adminMode(m) !== 'guest').length };
+}
+
+/** The Update now confirmation: how many games end, when, and how many are saved. */
+export function updateConfirmText(ends: number, saved = 0): string {
+  if (ends + saved === 0) return 'Restart the server now? No game is open.';
+  const games = (n: number) => (n === 1 ? '1 game' : `${n} games`);
+  const what = [
+    ...(ends ? [`${games(ends)} will end in ${UPDATE_COUNTDOWN_S} s`] : []),
+    ...(saved ? [`${games(saved)} will be saved and picked up after it`] : []),
+  ];
+  return `Restart the server now? ${what.join(', ')} (the players are warned).`;
 }
 
 /** How long something has been going: "40 s", "12 min", "3 h 5 min", "2 d 4 h". */
@@ -72,9 +88,9 @@ export function adminSides(m: AdminMatch, me: string | undefined, neuralLabel: s
 /** The row's state, in words: the turn, the boot, the wait, or the plain status (a crash says why). */
 export function adminState(m: AdminMatch): { text: string; sub?: string; warn?: boolean } {
   if (m.status === 'playing' && m.table) return { text: `Turn ${m.table.turn}` };
+  if (m.status === 'crashed') return { text: m.error ? `Crashed: ${m.error}` : STATUS_LABEL.crashed, warn: true };
   if (m.waiting) return { text: 'Waiting for a friend', ...(m.guests ? { sub: 'Guests allowed' } : {}) };
   if (m.status === 'starting' && m.progress) return { text: `${m.progress.label} · ${Math.round(m.progress.pct)}%` };
-  if (m.status === 'crashed') return { text: m.error ? `Crashed: ${m.error}` : STATUS_LABEL.crashed, warn: true };
   return { text: STATUS_LABEL[m.status] };
 }
 
@@ -191,7 +207,7 @@ export function AdminSection({
     setConfirming(null);
     void act(() => api.adminEnd(m.id));
   };
-  const live = list?.matches.filter((m) => m.status !== 'stopping' && m.status !== 'crashed' && m.status !== 'paused').length ?? 0;
+  const effect = updateEffect(list?.matches ?? []);
   const counting = list?.restartIn !== undefined;
 
   const row = (m: AdminMatch) => {
@@ -270,14 +286,14 @@ export function AdminSection({
           <h3>Update now</h3>
           {counting ? (
             <span className="hint warn" data-testid="admin-restarting">
-              Restarting in {list!.restartIn} s.
+              Restarting in {list!.restartIn} s. Games with a guest end, the others are saved.
             </span>
           ) : confirmUpdate ? (
             <span className="hint warn" data-testid="admin-update-confirm">
-              {updateConfirmText(live)}
+              {updateConfirmText(effect.ends, effect.saved)}
             </span>
           ) : (
-            <span className="hint">Warns every player, then restarts the server after {UPDATE_COUNTDOWN_S} s. Saved games resume after it; games with a guest end.</span>
+            <span className="hint">Warns every player, then restarts the server after {UPDATE_COUNTDOWN_S} s. Games are saved and picked up after it; one with a guest, or that nobody has joined yet, ends.</span>
           )}
         </div>
         <div className="ad-actions">

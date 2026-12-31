@@ -17,6 +17,7 @@ import { atR, useGeo } from './pos';
 import { ManaText } from './ManaText';
 import { CostTracker } from './CostTracker';
 import { useMullInfo } from './MulliganBanner';
+import { pressesButton } from '../overlays/askCards';
 import { framedConfirm } from './ConfirmPrompt';
 import { offerAutoResolve } from './autoResponses';
 
@@ -194,7 +195,7 @@ export function cardSizeKey(e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 
 
 /**
  * Keyboard (the map is `keyAction`). Repeats are ignored; keys go to an open overlay first (it handles
- * its own), and never fire while typing in a text field.
+ * its own), and never fire while typing in a text field or outside a match (the start screen's buttons keep theirs).
  */
 export function useKeyboard(): void {
   useEffect(() => {
@@ -202,19 +203,21 @@ export function useKeyboard(): void {
       if (e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
       const ui = useUi.getState();
+      if (!ui.inMatch) return;
       // A focused confirm switch keeps native Space, while Enter/Esc still answer the question.
       const confirmSwitch = target instanceof HTMLInputElement && target.type === 'checkbox'
         && framedConfirm(ui) && (e.key === 'Enter' || e.key === 'Escape');
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') && !confirmSwitch) return;
-      const size = ui.inMatch ? cardSizeKey(e, ui.cardSize) : null;
+      const size = cardSizeKey(e, ui.cardSize);
       if (size) {
         e.preventDefault();
         if (size !== ui.cardSize) runtime().setCardSize(size);
         return;
       }
       if (e.repeat) return;
-      // The history panel's own buttons keep their keys (Space on a filter chip must not pass priority).
-      if (target?.closest('.hist')) return;
+      // The history and connection panels' own buttons keep their keys (Space on a filter chip must not pass priority).
+      if (target?.closest('.hist, .conn-scrim')) return;
+      if (pressesButton(e)) return;
       const rt = runtime();
       // Overlays (asks, the zone viewer) bind their own keys.
       if (rt.visibleAsks().length > 0 || rt.director.gameOver || ui.zoneView) return;

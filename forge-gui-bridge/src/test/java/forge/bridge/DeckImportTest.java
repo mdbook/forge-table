@@ -51,6 +51,43 @@ public class DeckImportTest {
         assertEquals(d.get(DeckSection.Sideboard).countAll(), 2);
     }
 
+    /** Without a quantity Forge calls an unknown line plain text: it is reported all the same, a .dck file's own lines aren't. */
+    @Test
+    public void anUnknownNameWithoutAQuantityIsReported() throws Exception {
+        final File dir = Files.createTempDirectory("decks").toFile();
+        final JsonObject res = DeckImport.run(params("Sol Ring\nLighting Bolt\nIsland", true), dir, n -> false);
+        assertEquals(res.get("recognized").getAsInt(), 2);
+        assertEquals(res.getAsJsonArray("unknown").toString(), "[\"Lighting Bolt\"]");
+        assertEquals(res.getAsJsonObject("fixes").get("Lighting Bolt").getAsString(), "Lightning Bolt", res.toString());
+        final String dck = "[metadata]\nName=Blue\nDeck Type=constructed\nComment=four of them\n[Main]\n20 Island\n4 Counterspell\n";
+        final String arena = "About\nName Blue\n\nDeck\n20 Island\n4 Counterspell\n-----\n";
+        for (final String list : new String[] {dck, arena}) {
+            assertEquals(DeckImport.run(params(list, true), dir, n -> false).getAsJsonArray("unknown").toString(), "[]", list);
+        }
+    }
+
+    /** A category or tag behind the printing makes the whole line plain text to Forge: read without them. */
+    @Test
+    public void aCardWithATagBehindItsPrintingIsKept() throws Exception {
+        final File dir = Files.createTempDirectory("decks").toFile();
+        final JsonObject res = DeckImport.run(params("10 Island\n1x Sol Ring (cmr) 472 [Ramp]\n1 Counterspell (MH2) 267 #control", true), dir, n -> false);
+        assertEquals(res.get("recognized").getAsInt(), 12, res.toString());
+        assertEquals(res.getAsJsonArray("unknown").size(), 0, res.toString());
+    }
+
+    /** A router game (--names-only) refuses a name with a backslash or over 200 characters: such a deck could never be played. */
+    @Test
+    public void theSavedNameIsOneARouterGameLoads() throws Exception {
+        final File dir = Files.createTempDirectory("decks").toFile();
+        final JsonObject p = params("20 Island\n4 Counterspell", false);
+        p.addProperty("name", "\\m/ Metal");
+        final JsonObject res = DeckImport.run(p, dir, n -> false);
+        assertEquals(res.get("name").getAsString(), "m Metal");
+        assertTrue(new File(dir, "m Metal.dck").isFile());
+        final JsonObject lng = DeckImport.run(params("Name=" + "a".repeat(230) + "\n20 Island\n4 Counterspell", true), dir, n -> false);
+        assertEquals(lng.get("name").getAsString().length(), 190);
+    }
+
     @Test
     public void dryRunSavesNothingAndNamesAreMadeUnique() throws Exception {
         final File dir = Files.createTempDirectory("decks").toFile();

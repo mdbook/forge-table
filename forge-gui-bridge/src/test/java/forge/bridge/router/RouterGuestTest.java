@@ -22,6 +22,11 @@ import org.testng.annotations.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import io.netty.handler.codec.http.DefaultFullHttpRequest;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpVersion;
+
 /**
  * Guests against the stub host: /g/* exists only with --guests; a guest cookie opens its
  * own game's /g/&lt;id&gt;/ and nothing else; codes, caps, expiry and the guest's seat and name.
@@ -471,7 +476,44 @@ public class RouterGuestTest {
         assertEquals(guestJoin("{\"code\":\"" + g[1] + "\",\"name\":\"Gus\",\"deck\":\"shared-deck\"}").statusCode(), 404);
     }
 
+    /** On a LAN without TLS (--insecure-cookies) the link is http and the guest's cookie isn't Secure, or a browser would drop it. */
+    @Test
+    public void overPlainHttpTheLinkAndTheCookieWork() throws Exception {
+        final Router.Options o = options(true);
+        o.insecureCookies = true;
+        start(o);
+        final FullHttpRequest lan = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+        lan.headers().set("Host", "192.168.1.20:8790");
+        assertEquals(router.origin(lan), "http://192.168.1.20:8790");
+        o.publicUrl = "https://table.example.org";
+        lan.headers().set("Host", "table.example.org");
+        assertEquals(router.origin(lan), "https://table.example.org", "the public URL says https");
+        final String[] g = guestGame();
+        final String set = guestJoin("{\"code\":\"" + g[1] + "\",\"name\":\"Gus\",\"deck\":\"shared-deck\"}").headers().firstValue("set-cookie").orElseThrow();
+        assertTrue(set.matches("ftg=[0-9a-f]{64}; Path=/g/" + g[0] + "/; Max-Age=14400; HttpOnly; SameSite=Strict"), set);
+    }
+
     // ---------------------------------------------------------------- caps
+
+    /** A paused game has no process, so it isn't one of the guest games at once; resuming it makes it one again. */
+    @Test
+    public void pausedGuestGamesDontCountUntilResumed() throws Exception {
+        start(options(true));
+        final String[] first = guestGame();
+        joinAsGus(first[1]);
+        final String[] second = guestGame();
+        joinAsGus(second[1]);
+        final String[] third = guestGame();
+        final String join = "{\"code\":\"" + third[1] + "\",\"name\":\"Ida\",\"deck\":\"shared-deck\"}";
+        assertEquals(guestJoin(join).statusCode(), 503, "two at once");
+        stub.games.computeIfPresent(first[0], (k, g) -> new GameHost.Game(g.id(), g.owner(), GameHost.Status.PAUSED, g.created(), null));
+        assertEquals(guestJoin(join).statusCode(), 200);
+        final HttpResponse<String> resumed = post("alice", "/api/matches/" + first[0] + "/resume", "");
+        assertEquals(resumed.statusCode(), 503, "that would make three");
+        assertTrue(resumed.body().contains("2 games with guests"), resumed.body());
+        stub.end(second[0]);
+        assertEquals(post("alice", "/api/matches/" + first[0] + "/resume", "").statusCode(), 200);
+    }
 
     /** At most 5 guest joins per address per 10 min (every try counts), and the address is the socket's unless configured. */
     @Test

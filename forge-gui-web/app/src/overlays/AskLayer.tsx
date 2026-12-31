@@ -448,14 +448,13 @@ function SplitBoard({ ask, model, onReply }: { ask: SplitAsk; model: GameModel; 
   const h = Math.round((n <= 3 ? 190 : n <= 6 ? 150 : 115) * hudScale());
   const colour = (i: number) => (ask.items[i]!.player ? 'var(--ember)' : SPLIT_COLOURS[i % SPLIT_COLOURS.length]!);
   const unit = ask.label;
-  // Combat damage (blockers in order, lethal first): our own title and the rule in a sentence.
+  // Combat damage: our own title and the rule in a sentence.
   const combat = !!ask.lethal;
-  const rule = !combat ? undefined : ask.defender ? 'Blockers need lethal before the player can take any.' : 'Each blocker needs lethal before the next one takes any.';
   // "Rest here" (everything left) only on the last target that can still take some.
   const lastOpen = ask.items.reduce((last, _it, i) => (split.open(ask, a, i) ? i : last), -1);
   return (
     <PromptFrame
-      ask={combat ? { ...ask, title: undefined, ...(rule ? { message: rule } : {}) } : ask}
+      ask={combat ? { ...ask, title: undefined, message: split.ruleText(ask) } : ask}
       model={model}
       testId="ask-split"
       {...(combat ? { title: `Assign ${ask.amount} combat ${unit}` } : {})}
@@ -560,7 +559,7 @@ function SplitBoard({ ask, model, onReply }: { ask: SplitAsk; model: GameModel; 
 /**
  * A confirm reads as a question (the engine's question is the title when it is short), the card it is
  * about large on the left, and one answer per row: 1–9 picks, Enter takes the default, which wears the primary style
- * and an Enter badge. Space no longer answers (too easy to double-fire after a click).
+ * and an Enter badge, unless another answer has focus. Space no longer answers (too easy to double-fire after a click).
  */
 function ConfirmBar({ ask, model, onReply }: { ask: ConfirmAsk; model: GameModel; onReply: (v: unknown) => void }) {
   const card = ask.card ? model.cards[ask.card] : undefined;

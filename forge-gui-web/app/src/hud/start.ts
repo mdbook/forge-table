@@ -271,17 +271,20 @@ export function manaCurve(cards: ImportedCard[]): number[] {
   return out;
 }
 
-const QTY = /^(\s*\d{1,4}\s*x?\s+)/i;
+const QTY = /^(\s*(?:\*\s+)?\d{1,4}\s*x?\s+)/i;
+
+/** A line the way Forge's deck recognizer reports it: straight apostrophes, no "* " bullet, " // " in a split card's name. */
+const asReported = (line: string) => line.trim().replace(/\u2019/g, "'").replace(/^\* /, '').replace(/\s*\/+\s*/, ' // ');
 
 /**
  * The deck list with one unknown line replaced by its fix, keeping the line's quantity ("1 Lighting Bolt" →
  * "1 Lightning Bolt"). Every line that reads the same is fixed; the text is unchanged if none does.
  */
 export function applyFix(text: string, unknown: string, fix: string): string {
-  const want = unknown.trim();
+  const want = asReported(unknown);
   return text
     .split('\n')
-    .map((l) => (l.trim() === want ? `${QTY.exec(l)?.[1] ?? ''}${fix}` : l))
+    .map((l) => (asReported(l) === want ? `${QTY.exec(l)?.[1] ?? ''}${fix}` : l))
     .join('\n');
 }
 

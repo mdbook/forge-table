@@ -2,17 +2,20 @@
  * `/g/join/<code>`: a link that lets guests in. Sign in (the usual `/join/<code>`, through the
  * login), or play as a guest: a name and one of the server's shared decks, then the table at `/g/<id>/`. Like
  * `/join/<code>`, the page says nothing about the code until it is used: the deck list is only asked for on "Play as
- * guest", and the join itself says whether the link still works. Only `/g/api/*` is called from here.
+ * guest", and the join itself says whether the link still works. Someone who already joined with it goes back to their
+ * table. Only `/g/api/*` and that table are called from here.
  */
 import { useEffect, useState } from 'react';
 import { type DeckList, type GuestApi } from './api';
 import { DeckGallery } from './DeckGallery';
 import { FAN_CONTENT } from '../hud/start';
+import { loadPref, savePref } from '../config';
 import { rememberDeck } from './pvp';
 
 /** How long the joined page waits for the table to answer before opening it anyway (it says "starting" itself). */
 const WAIT_MS = 180_000;
 const WAIT_STEP_MS = 1000;
+const JOINED = 'You’re in. The game opens by itself when it’s ready.';
 
 /** What the Join button needs: a name with something in it and a deck. */
 export function guestReady(name: string, deck: string): boolean {
@@ -28,6 +31,16 @@ export async function openWhenUp(api: Pick<GuestApi, 'tableUp' | 'tableUrl'>, id
   go(api.tableUrl(id));
 }
 
+/** The game a link led to, once joined with it here: the link is used up, but the seat is still this browser's. */
+const gamePref = (code: string) => `guestGame.${code}`;
+
+/** Back on the page of a link I joined with: on to my table (true), or false when the seat there is gone. */
+export async function backToTable(api: Pick<GuestApi, 'seatGone' | 'tableUp' | 'tableUrl'>, id: string, go: (url: string) => void): Promise<boolean> {
+  if (await api.seatGone(id)) return false;
+  await openWhenUp(api, id, go);
+  return true;
+}
+
 export function GuestJoin({ api, code, initial = 'choose' }: { api: GuestApi; code: string; initial?: 'choose' | 'guest' }) {
   const [step, setStep] = useState<'choose' | 'guest'>(initial);
   /** The shared decks: undefined while loading. */
@@ -36,8 +49,23 @@ export function GuestJoin({ api, code, initial = 'choose' }: { api: GuestApi; co
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [joined, setJoined] = useState(false);
+  const [joined, setJoined] = useState(() => !!loadPref(gamePref(code)));
   const deck = picked ?? decks?.names[0] ?? '';
+
+  useEffect(() => {
+    const id = loadPref(gamePref(code));
+    if (!id) return;
+    let alive = true;
+    // replace: Back from the table leaves this page instead of being sent on to the table again.
+    void backToTable(api, id, (url) => alive && window.location.replace(url)).then((back) => {
+      if (!alive || back) return;
+      savePref(gamePref(code), '');
+      setJoined(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [api, code]);
 
   useEffect(() => {
     if (step !== 'guest') return;
@@ -61,6 +89,7 @@ export function GuestJoin({ api, code, initial = 'choose' }: { api: GuestApi; co
     try {
       const m = await api.join({ code, name: name.trim(), deck });
       rememberDeck(m.id, deck);
+      savePref(gamePref(code), m.id);
       setJoined(true);
       await openWhenUp(api, m.id, (url) => window.location.assign(url));
     } catch (e) {
@@ -82,7 +111,8 @@ export function GuestJoin({ api, code, initial = 'choose' }: { api: GuestApi; co
           <h2>You’re invited</h2>
           <span className="home-sub">A friend wants to play Magic with you.</span>
         </div>
-        {step === 'choose' && (
+        {step === 'choose' && joined && <div className="hint" role="status">{JOINED}</div>}
+        {step === 'choose' && !joined && (
           <div className="join-actions">
             <a className="btn secondary" href={`/join/${encodeURIComponent(code)}`} data-testid="guest-signin">
               Sign in
@@ -110,7 +140,7 @@ export function GuestJoin({ api, code, initial = 'choose' }: { api: GuestApi; co
                 {error}
               </div>
             )}
-            {joined && <div className="hint" role="status">You’re in. The game opens by itself when it’s ready.</div>}
+            {joined && <div className="hint" role="status">{JOINED}</div>}
             <div className="join-actions">
               <button className="btn ghost" disabled={busy} onClick={() => setStep('choose')}>
                 Back

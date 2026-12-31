@@ -36,6 +36,10 @@ public class PauseResumeTest {
             + "[ \"$a\" = --resume ] && { echo x >> \"$(dirname \"$cp\")/resumed\"; cat > /dev/null; exit 0; }; prev=$a; done; "
             + "echo '{\"v\":1}' > \"$cp\"; exit 3";
 
+    /** Saves, is up (on a port nobody answers), and takes a second to exit once its stdin closes. */
+    private static final String SAVE_THEN_CLOSE_SLOWLY = "cp=; prev=; for a in \"$0\" \"$@\"; do [ \"$prev\" = --checkpoint ] && cp=$a; prev=$a; done; "
+            + "echo '{\"v\":1}' > \"$cp\"; echo 'FORGE_TABLE_READY {\"port\":1,\"token\":\"t\"}'; cat > /dev/null; sleep 1";
+
     private final HttpClient http = HttpClient.newHttpClient();
     private Router router;
     private ChildProcessHost host;
@@ -133,6 +137,22 @@ public class PauseResumeTest {
 
         host = new ChildProcessHost(cfg);
         waitFor(() -> Files.readAllLines(resumed).size() == 2, 10, "not resumed at the next start");
+    }
+
+    /** The router stops while a game is still being paused (its process on its way out): the save stays, and the next start lists it. */
+    @Test
+    public void aGameBeingPausedWhenTheRouterStopsIsKept() throws Exception {
+        final ChildProcessHost.Config cfg = config("stop-while-pausing", true);
+        cfg.jvmArgs = List.of("-c", SAVE_THEN_CLOSE_SLOWLY);
+        cfg.idleMs = 300;
+        host = new ChildProcessHost(cfg);
+        final String id = host.create("alice", null, null, null).id();
+        waitFor(() -> host.status(id).status() == GameHost.Status.STOPPING, 15, "never began to pause");
+        host.close();
+        Thread.sleep(500); // the worker that was pausing it is done too
+        assertFalse(Files.exists(cfg.dataDir.resolve("ended").resolve(id)), "put away with the ended games");
+        host = new ChildProcessHost(cfg);
+        assertEquals(host.status(id).status(), GameHost.Status.PAUSED);
     }
 
     /** Two resumes of one game (two tabs, two players): one new process; both get the game. */

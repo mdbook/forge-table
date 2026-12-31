@@ -121,7 +121,7 @@ Every child is started with `--names-only`. Its `match.start` then takes bare de
 folders (the shared `--decks` folders and its owner's imports), never a path or a link out of those folders,
 and refuses a board-state file. Every refusal reads `Unknown deck`, so a browser learns nothing about paths or
 which files exist. Deck imports refuse names starting with `.` or `-`, which couldn't be
-loaded again.
+loaded again, drop backslashes from a name and cut it at 190 characters.
 
 | Flag | Meaning |
 |---|---|
@@ -134,7 +134,7 @@ loaded again.
 | `--admin-group NAME` | Members of `NAME` are admins: the lobby's Admin section, `/api/admin/*`. Read like `--require-group`: exactly one groups header, non-empty, `NAME` exactly among its values; anything else is not an admin. Needs `--trust-proxy-header` or `--auth oidc` (the groups claim); without the flag nobody is. In local mode the one local user is the admin. |
 | `--auth MODE` | How people sign in (`FT_AUTH`): `token` (one user, `local`, the ready line's link), `header` (a login proxy in front, `--trust-proxy-header`), `users` (Forge Table's own accounts and sign-in page, see **Native sign-in**) or `oidc` (a "Sign in with ..." button for an OpenID Connect provider, see **Sign in with OIDC**). `users` and `oidc` combine (`users,oidc`). Unset: `header` when `--trust-proxy-header` is set, else `token`, so older configs mean what they always did. `token` and `header` don't combine with anything. |
 | `--session-idle-days N` / `--session-max-days N` | `--auth users` or `oidc`: a sign-in lasts until it goes unused for `N` days (default 14), and `N` days at most (default 30). |
-| `--insecure-cookies` | `--auth users` or `oidc` over plain http (a LAN without TLS): the session cookie is sent without `Secure`. Off by default, with a warning in the log when on. |
+| `--insecure-cookies` | `--auth users` or `oidc` over plain http (a LAN without TLS): the session and guest cookies are sent without `Secure`, and invite links are `http://` (except on an `https` `--public-url`'s own host). Off by default, with a warning in the log when on. |
 | `--oidc-issuer URL` / `--oidc-client-id ID` / `--oidc-client-secret-file PATH` | `--auth oidc`: the provider (`FT_OIDC_ISSUER`, exactly as its discovery document names it, `https` only), this app's client id (`FT_OIDC_CLIENT_ID`) and a file holding its client secret (`FT_OIDC_CLIENT_SECRET_FILE`; leave it out for a public client, which then relies on PKCE alone). Needs `--public-url`. |
 | `--oidc-scopes S` / `--oidc-login-claim C` / `--oidc-name-claim C,...` / `--oidc-groups-claim C` | What to ask for (`openid profile email`) and which claims hold the login (`preferred_username`), the shown name (the first present of `given_name,name`) and the groups for `--require-group` and `--admin-group` (`groups`). A login by `email` also needs `email_verified: true` from the provider. |
 | `--oidc-label TEXT` / `--oidc-logout local\|provider` | The button's text (`Sign in with SSO`). **Sign out** ends the Forge Table session only (`local`, the default), or then the provider's too (`provider`, through its `end_session_endpoint`). |
@@ -254,7 +254,8 @@ reminds you at startup while it's on). Going back is putting `FT_TRUST_PROXY_HEA
   the lobby sends the token as a header and sets no cookie.
 - The router decodes nothing for a game. It refuses percent-encoding in a game path except in an image key,
   and `..`, backslashes and control characters in a decoded key.
-- Limits per game socket: 2 sockets per game (`429` beyond), browser frames up to 2 MB (a 1 MiB deck file plus
+- Limits per game socket: 2 sockets per seat (one more makes the router ping them: a dead one makes room, and if both
+  answer within 2 s the new one gets `429`), browser frames up to 2 MB (a 1 MiB deck file plus
   JSON escaping), and reading pauses while messages wait for the game (beyond 64 messages or 4 MB the
   socket is closed). HTTP connections that send nothing for 150 s are closed (sockets are exempt).
 
@@ -294,8 +295,8 @@ hasn't seen yet is installed at its next run (every 5 min), draining as usual.
 **Saved games.**
 - A game saves itself (`matches/<id>/checkpoint.json`, Forge's board-state format plus the match's settings, and the
   decks as `deck0.dck`/`deck1.dck`) whenever a player gets priority with the stack empty outside combat. The save goes
-  when the game ends. Resuming rewinds to that point; "until end of turn" effects, delayed triggers and one-shot
-  control changes are not in the format and are lost.
+  when the game ends. Resuming rewinds to that point, with no opening-hand questions first; "until end of
+  turn" effects, delayed triggers and one-shot control changes are not in the format and are lost.
 - Reaping a game that has a save (idle, crashed) pauses it instead: the process stops, the folder stays, and the owner's
   lobby shows it as `paused` with a **Resume** button (`POST /api/matches/<id>/resume`), which starts a new process
   from the save. A paused game counts against its owner's `--max-per-user`, not against the server's cap, and is ended
@@ -560,6 +561,7 @@ Lyra's.
 | `FORGE_TABLE_ERROR … already using this user folder` | Another sidecar holds `USER_DIR/.forge-table.lock`. Stop it, or point `-Duser.home` somewhere else. |
 | Browser shows a blank page | The sidecar was started without `--web` and the jar has no bundle (it was built with `-Dskip.web`). |
 | WebSocket closes with code 4001 | The `hello` token doesn't match. Reload the page using the URL from the READY line. |
+| "Open somewhere else" over the table (WebSocket code 4002) | The game was opened in another tab or on another device, which took it over. "Play here" takes it back. |
 | Surefire: `com/beust/jcommander/ParameterException` | TestNG needs jcommander. Don't exclude it in the pom. |
 | Router: `FORGE_TABLE_ERROR {"reason":"Refusing to listen on …"}` | A wildcard `--bind`, a non-loopback one without sign-in (`--auth header`, `users` or `oidc`), or a public address. See "Multi-game server". |
 | Lobby game shows `crashed` | The child exited on its own; the reason (exit code or `FORGE_TABLE_ERROR`) is in the lobby, the log in `<data>/matches/<id>/child.log` (`<data>/ended/<id>/` once it's gone). |

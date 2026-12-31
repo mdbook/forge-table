@@ -2,7 +2,7 @@
  * The engine's yes/no prompts (InputConfirm: optional triggers, "may" effects, optional costs, binary choices,
  * play or draw): the same frame as an ask instead of a line over the buttons. The question is the title, the card it
  * is about large on the left, one answer per row. The answers are the table's own buttons, so the table keys still
- * drive them (Enter or Space the first, Esc the second). A "may" trigger adds "Always answer this trigger this way":
+ * drive them (Enter the focused one, else the first; Esc the second). A "may" trigger adds "Always answer this trigger this way":
  * with it on, the answer is remembered (autoResponses.ts) and the auto-pass chips list it until it's taken back.
  */
 import type { ConfirmAsk } from '@forge-table/protocol';

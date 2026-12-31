@@ -136,6 +136,10 @@ public class RouterGamesTest {
                 n = s1.next("notice");
             } while (!"restart".equals(n.get("kind").getAsString()));
             assertEquals(n.get("seconds").getAsInt(), 60);
+            // Opened somewhere else: the game closes the first socket, and its code reaches the browser.
+            s2.send("{\"t\":\"hello\",\"proto\":1,\"token\":\"x\"}");
+            s2.next("welcome");
+            assertEquals(s1.closed.get(30, TimeUnit.SECONDS).intValue(), 4002, "the first page wasn't told");
             s2.send("x".repeat(ChildProcessHost.MAX_FRAME + 1));
             assertEquals(s2.closed.get(30, TimeUnit.SECONDS).intValue(), 1009, "an oversized frame closes the socket");
         }

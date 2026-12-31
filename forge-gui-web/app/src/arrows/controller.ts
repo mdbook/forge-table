@@ -153,8 +153,10 @@ export class AimController {
       this.press = null;
       const over = this.endUnder();
       if (over === drag) {
-        // Picked up and put back down: a click.
-        if (aimMode(h.prompt()) === 'block') this.selected = drag;
+        // Picked up and put back down: a click (`tap` took the sprite's own).
+        const mode = aimMode(h.prompt());
+        if (mode === 'block') this.selected = drag;
+        else if (mode === 'attack' && h.inputLive()) h.send({ kind: 'card', card: drag });
         return;
       }
       const act = h.inputLive() ? dropAct(aimMode(h.prompt()), h.prompt(), drag, over) : null;

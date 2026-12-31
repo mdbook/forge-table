@@ -10,14 +10,14 @@ import { DeckGallery, DeckPickerSheet } from './DeckGallery';
 import { aiName, avatarHue, bootSteps } from './home';
 import { AiPhoto, Avatar, FormatGlyph } from './people';
 import { InfoTip } from './InfoTip';
-import { bootView, canOpen, openCount, openingStep, peopleOf, signInAgain, STATUS_LABEL, type AdminList, type Me, type DeckList, type DirectInvite, type LobbyApi, type LobbyFormat, type MatchInfo, type MatchList, type NewMatch, type OpenGame, type Person } from './api';
+import { bootView, canOpen, errorAfterPoll, openCount, openingStep, peopleOf, signInAgain, STATUS_LABEL, type AdminList, type Me, type DeckList, type DirectInvite, type LobbyApi, type LobbyFormat, type MatchInfo, type MatchList, type NewMatch, type OpenGame, type Person } from './api';
 import { NewGame, type FriendHow } from './NewGame';
 import { Sheet } from './Sheet';
 export { Sheet };
 import { loadPicks, peekHandoff, playable, rememberHandoff, savePicks, type Handoff, type Picks } from './newGame';
 import { ART_PREF, loadArtMode, loadPref, savePref, type ArtMode } from '../config';
 import { FAN_CONTENT } from '../hud/start';
-import { ageText, countdown, defaultDeck, endAsk, friendArrived, friendMatch, hasLiveInvite, opponentName, pvpRow, rememberDeck, rememberedDeck } from './pvp';
+import { ageText, countdown, defaultDeck, endAsk, endLabel, friendArrived, friendMatch, hasLiveInvite, opponentName, pvpRow, rememberDeck, rememberedDeck } from './pvp';
 
 const POLL_MS = 3000;
 /** While a game starts or closes: often enough for its progress bar to move smoothly. */
@@ -48,6 +48,15 @@ function useMedia(query: string): boolean {
     return () => mq.removeEventListener('change', change);
   }, [query]);
   return on;
+}
+
+/** Calls `f` when the browser's Back (or Forward) shows this very page again, its state and timers kept; returns the undo. */
+export function onReturn(win: Pick<Window, 'addEventListener' | 'removeEventListener'>, f: () => void): () => void {
+  const show = (e: PageTransitionEvent) => {
+    if (e.persisted) f();
+  };
+  win.addEventListener('pageshow', show);
+  return () => win.removeEventListener('pageshow', show);
 }
 
 /** The full clock time, for the hover title of a relative age. */
@@ -397,7 +406,7 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
   /** The game just created or joined: the lobby opens it as soon as it is up. */
   const [opening, setOpening] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  // An unanswered "Concede?" goes back to the × after a few seconds.
+  // An unanswered "Concede?" (or "End game?") goes back to the × after a few seconds.
   useEffect(() => {
     if (!confirming) return;
     const t = setTimeout(() => setConfirming(null), CONCEDE_MS);
@@ -433,16 +442,21 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
     };
   }, [api]);
 
+  /** What the last failed poll put in the error line. */
+  const pollError = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     try {
       const l = await api.list();
       setList(l);
       if (l.admin) setAdminList(await api.adminList());
-      setError((e) => (e === 'Can’t reach the Forge Table server.' ? null : e));
+      const failed = pollError.current;
+      pollError.current = null;
+      setError((e) => errorAfterPoll(e, failed));
       return l;
     } catch (e) {
       const again = signInAgain(meRef.current, e, window.location);
       if (again) window.location.replace(again);
+      pollError.current = (e as Error).message;
       setError((e as Error).message);
       return null;
     }
@@ -500,6 +514,9 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
       setError(`The game couldn’t start: ${step.error}.`);
     }
   }, [opening, list, api]);
+
+  // Back from the game: the browser may show this page as it was left, still opening the game.
+  useEffect(() => onReturn(window, () => setOpening(null)), []);
 
   // My waiting pvp games: when the friend joins one, follow them into it.
   const watching = useRef<Set<string>>(new Set());
@@ -612,7 +629,6 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
     }
   };
 
-  /** One click ends a game; only conceding a live game against a person asks once more (the × turns into "Concede?"). */
   /** A paused game: start it again from its save, then open it once it's up (as a new game opens). */
   const resumeGame = async (m: MatchInfo) => {
     setError(null);
@@ -626,6 +642,7 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
     }
   };
 
+  /** One click ends a game; only one shared with a person, live or paused, asks once more (the × turns into "Concede?" or "End game?"). */
   const end = async (m: MatchInfo) => {
     if (endAsk(m) && confirming !== m.id) {
       setConfirming(m.id);
@@ -721,7 +738,9 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
         ? `vs ${pvp.vs}`
         : waiting
           ? `Waiting for ${pvp.invited ?? 'a friend'}…`
-          : `vs ${aiName(m.ai ?? hand?.start?.ai, neuralLabel)}${oppDeck ? ` · ${oppDeck}` : ''}`;
+          : pvp
+            ? 'Nobody joined'
+            : `vs ${aiName(m.ai ?? hand?.start?.ai, neuralLabel)}${oppDeck ? ` · ${oppDeck}` : ''}`;
     const vsNeural = !pvp && (m.ai ?? hand?.start?.ai) === 'Neural';
     const state =
       m.status === 'paused'
@@ -730,22 +749,22 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
       ? `Turn ${t.turn} · started ${ageText(m.created, now)}`
       : `${STATUS_LABEL[m.status]}${m.status === 'crashed' && m.error ? `: ${m.error}` : ''} · ${ageText(m.created, now)}`;
     const booting = m.status === 'starting' && !waiting;
-    // The × in the card's top-right corner: one click ends the game (removes it, cancels the invite); a live game
-    // against a person turns it into "Concede?" first.
+    // The × in the card's top-right corner: one click ends the game (removes it, cancels the invite); a live or paused
+    // game against a person turns it into "Concede?" or "End game?" first.
     const asking = !!ask;
-    const endLabel = m.status === 'crashed' || m.status === 'over' ? 'Remove' : waiting ? 'Cancel game' : endAsk(m) ? 'Concede' : 'End game';
+    const label = endLabel(m);
     const endButton = m.status !== 'stopping' && (
       <button
         className={`gc-x${asking ? ' ask' : ''}`}
-        aria-label={asking ? 'Concede? Click again to concede' : endLabel}
-        title={asking ? undefined : endLabel}
+        aria-label={asking ? `${label}? Click again to ${label.toLowerCase()}` : label}
+        title={asking ? undefined : label}
         data-testid="end"
         onClick={() => void end(m)}
         onBlur={() => setConfirming(null)}
         onKeyDown={(e) => e.key === 'Escape' && setConfirming(null)}
       >
         {asking ? (
-          'Concede?'
+          `${label}?`
         ) : (
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -755,7 +774,7 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
     );
     // No deck picked yet (or no art for it): a compact card, the opponent's avatar instead of an empty banner.
     const bare = !art && !oppArt && !waiting;
-    const oppName = pvp?.phase === 'joined' ? pvp.vs : aiName(m.ai ?? hand?.start?.ai, neuralLabel);
+    const oppName = pvp ? (pvp.phase === 'joined' ? pvp.vs : 'Friend') : aiName(m.ai ?? hand?.start?.ai, neuralLabel);
     return (
       <li
         key={m.id}
@@ -953,7 +972,7 @@ export function Lobby({ api, joinCode = null }: { api: LobbyApi; joinCode?: stri
   );
 }
 
-/** How long an unanswered "Concede?" waits before it goes back to the ×. */
+/** How long an unanswered "Concede?" or "End game?" waits before it goes back to the ×. */
 const CONCEDE_MS = 5000;
 
 const ART_MODES: { id: ArtMode; name: string; blurb: string }[] = [

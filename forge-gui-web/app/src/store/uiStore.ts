@@ -22,7 +22,7 @@ import type { CardSize } from '../layout/geometry';
 import type { History } from '../hud/history';
 import type { PvpState } from '../hud/pvp';
 import type { MullCount } from '../hud/mulligan';
-import type { ConnectionStatus } from '../net/source';
+import type { ConnectionStatus, Refusal } from '../net/source';
 import type { ZoneViewRef } from '../overlays/zoneView';
 import { NO_PEEK, type PeekState } from '../overlays/peek';
 import { emptyModel } from './model';
@@ -56,6 +56,8 @@ export interface StartInfo {
 
 export interface UiState {
   status: ConnectionStatus;
+  /** Why the server refuses the connection, while `status` is `refused`. */
+  refusal: Refusal | null;
   welcome: WelcomeMsg | null;
   /** Human vs human: the start screen's players and the opponent's presence. Null against the AI. */
   pvp: PvpState | null;
@@ -122,6 +124,7 @@ export interface UiState {
 
 export const useUi = create<UiState>(() => ({
   status: 'connecting',
+  refusal: null,
   welcome: null,
   pvp: null,
   matchAi: null,

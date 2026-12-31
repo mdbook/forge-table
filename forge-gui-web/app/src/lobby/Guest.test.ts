@@ -1,8 +1,10 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GuestApi } from './api';
-import { GuestJoin, guestReady, openWhenUp } from './Guest';
+import { backToTable, GuestJoin, guestReady, openWhenUp } from './Guest';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('the guest join page', () => {
   it('offers signing in (the usual /join/<code>) or playing as a guest', () => {
@@ -37,5 +39,21 @@ describe('the guest join page', () => {
     const never = { tableUp: async () => false, tableUrl: (id: string) => `/g/${id}/` };
     await openWhenUp(never, 'cd34', (u) => went.push(u), async () => {}, 3000);
     expect(went).toEqual(['/g/ab12/', '/g/cd34/']);
+  });
+
+  it('knows the link this browser already joined with, and doesn’t ask again', () => {
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'forge-table.guestGame.abc123def456' ? 'ab12' : null) });
+    const html = (code: string) => renderToStaticMarkup(createElement(GuestJoin, { api: new GuestApi(), code }));
+    expect(html('abc123def456')).toContain('You’re in.');
+    expect(html('abc123def456')).not.toContain('Play as guest');
+    expect(html('another45678')).toContain('Play as guest');
+  });
+
+  it('goes back to the table it joined, unless the seat there is gone', async () => {
+    const went: string[] = [];
+    const api = { seatGone: async (id: string) => id === 'dead', tableUp: async () => true, tableUrl: (id: string) => `/g/${id}/` };
+    await expect(backToTable(api, 'ab12', (u) => went.push(u))).resolves.toBe(true);
+    await expect(backToTable(api, 'dead', (u) => went.push(u))).resolves.toBe(false);
+    expect(went).toEqual(['/g/ab12/']);
   });
 });

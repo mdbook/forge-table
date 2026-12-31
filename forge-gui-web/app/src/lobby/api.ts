@@ -235,7 +235,7 @@ export interface AdminServer {
 export interface AdminList {
   matches: AdminMatch[];
   draining?: boolean;
-  /** "Update now" is counting down: seconds until every game ends. */
+  /** "Update now" is counting down: seconds until the server restarts. */
   restartIn?: number;
   /** Older servers send none. */
   server?: AdminServer;
@@ -287,6 +287,16 @@ export interface Me {
   signOut?: string;
   /** Behind a login proxy: the proxy's sign-out address, when the operator set one. */
   logoutUrl?: string;
+}
+
+const UNREACHABLE = 'Can’t reach the Forge Table server.';
+
+/**
+ * The lobby's error line after a poll that worked: what the last failed poll said (`failed`) and a lost connection go,
+ * the answer to something I did stays.
+ */
+export function errorAfterPoll(shown: string | null, failed: string | null): string | null {
+  return shown === failed || shown === UNREACHABLE ? null : shown;
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -420,7 +430,7 @@ export class LobbyApi {
     return this.call<AdminList>('DELETE', `/api/admin/matches/${encodeURIComponent(id)}`);
   }
 
-  /** Admins: warn every open game, end them all after the countdown, then restart the server. */
+  /** Admins: warn every open game, then, after the countdown, restart the server (it keeps the games it can). */
   updateNow(): Promise<AdminList> {
     return this.call<AdminList>('POST', '/api/admin/update', {});
   }
@@ -564,6 +574,16 @@ export class GuestApi {
     }
   }
 
+  /** Whether the seat I took there is no longer mine: the game ended, or the guest's 4 hours are over. */
+  async seatGone(id: string): Promise<boolean> {
+    try {
+      const { status } = await this.doFetch(this.tableUrl(id), { method: 'HEAD', credentials: 'same-origin' });
+      return status === 403 || status === 404;
+    } catch {
+      return false;
+    }
+  }
+
   tableUrl(id: string): string {
     return `/g/${encodeURIComponent(id)}/`;
   }
@@ -628,7 +648,7 @@ async function callJson<T>(doFetch: Fetch, token: string | null, method: string,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new LobbyError('Can’t reach the Forge Table server.', 0);
+    throw new LobbyError(UNREACHABLE, 0);
   }
   const text = await res.text();
   let json: unknown = null;
@@ -646,7 +666,9 @@ function errorText(status: number, json: unknown, text: string): string {
   if (fromServer) return fromServer;
   if (status === 401) return 'You’re not signed in. Open Forge Table from its link again.';
   if (status === 403) return 'You don’t have access to that.';
-  return text.trim() || `The server answered ${status}.`;
+  const said = text.trim();
+  // A page (a proxy's 502) is not a message.
+  return said && !said.startsWith('<') ? said : `The server answered ${status}.`;
 }
 
 /** A game can be opened once its process is up (a finished game still shows its result). */

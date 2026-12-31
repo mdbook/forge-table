@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.google.gson.JsonElement;
@@ -91,6 +92,8 @@ public final class ChildProcessHost implements GameHost {
     static final int MAX_QUEUED_CHARS = 4 * 1024 * 1024;
     /** Sockets one seat of a game accepts at once (a tab, plus a reload overlapping it). */
     static final int MAX_SOCKETS = 2;
+    /** How long a seat's sockets have to answer a ping when one more wants in; one that doesn't is dead and makes room. */
+    static final long ANSWER_MS = 2_000;
 
     /** How to start a child. The defaults reuse this JVM's java, options and classpath. */
     public static final class Config {
@@ -852,11 +855,14 @@ public final class ChildProcessHost implements GameHost {
     /**
      * Router shutdown: close every game's stdin (a game saves and exits on EOF), SIGTERM whatever is still running 5 s
      * later, SIGKILL 5 s after that. Folders stay: the next start keeps the saved games, and resumes by itself each one
-     * being played now (open, or open within {@link Config#activeMs}).
+     * being played now (open, or open within {@link Config#activeMs}). First every game is asked for its last results.
      */
     @Override
     public void close() {
         timer.shutdownNow();
+        // All at once, and at most 2 s in all: a match that ended since the last poll is on record nowhere else.
+        CompletableFuture.allOf(games.values().stream().map(c -> CompletableFuture.runAsync(() -> lastResults(c), workers))
+                .toArray(CompletableFuture[]::new)).completeOnTimeout(null, 2, TimeUnit.SECONDS).join();
         final long now = System.currentTimeMillis();
         final List<Process> running = new ArrayList<>();
         for (final String id : List.copyOf(games.keySet())) {
@@ -1197,8 +1203,8 @@ public final class ChildProcessHost implements GameHost {
     }
 
     /**
-     * One last {@code /status} before a game is stopped, so a game ended right after it finished (Remove, Leave) still
-     * has its result recorded; at most 2 s, and never for a game with no listener or that never came up.
+     * One last {@code /status} before a game is stopped, so a game ended right after it finished (Remove, Leave, a
+     * router stop) still has its result recorded; at most 2 s, and never for a game with no listener or that never came up.
      */
     private void lastResults(final Child c) {
         if (finished == null || c.token == null || c.status == Status.STARTING || c.status == Status.CRASHED) {
@@ -1248,8 +1254,11 @@ public final class ChildProcessHost implements GameHost {
                     }
                 }
             }
-            if (pause && Files.isRegularFile(c.checkpoint()) && games.replace(c.id, c, c.paused(System.currentTimeMillis()))) {
-                BridgeLog.info("game " + c.id + " (" + c.owner + ") paused");
+            if (pause && Files.isRegularFile(c.checkpoint())) {
+                // Not listed any more: the router is stopping. The folder stays all the same, for its next start.
+                if (games.replace(c.id, c, c.paused(System.currentTimeMillis()))) {
+                    BridgeLog.info("game " + c.id + " (" + c.owner + ") paused");
+                }
                 return;
             }
             retire(c);
@@ -1392,10 +1401,16 @@ public final class ChildProcessHost implements GameHost {
 
     /**
      * Takes over the channel as a WebSocket and relays it frame by frame to the child's {@code /ws}. At most
-     * {@link #MAX_SOCKETS} per game; browser frames are capped at {@link #MAX_FRAME}, and reading from the browser
+     * {@link #MAX_SOCKETS} per seat, dead ones aside; browser frames are capped at {@link #MAX_FRAME}, and reading from the browser
      * pauses while its messages wait for the game.
      */
     private void relay(final Child c, final ChannelHandlerContext ctx, final FullHttpRequest req, final int seat, final String name) {
+        relay(c, ctx, req, seat, name, false);
+    }
+
+    /** {@code asked}: the seat was full, and its sockets that didn't answer a ping are gone since. */
+    private void relay(final Child c, final ChannelHandlerContext ctx, final FullHttpRequest req, final int seat, final String name,
+            final boolean asked) {
         final WebSocketServerHandshaker hs = new WebSocketServerHandshakerFactory("ws://localhost" + req.uri(), null, false, MAX_FRAME)
                 .newHandshaker(req);
         if (hs == null) {
@@ -1404,7 +1419,11 @@ public final class ChildProcessHost implements GameHost {
         }
         if (c.seatClients[seat].incrementAndGet() > MAX_SOCKETS) {
             c.seatClients[seat].decrementAndGet();
-            Router.sendText(ctx, HttpResponseStatus.TOO_MANY_REQUESTS, "this game is already open in " + MAX_SOCKETS + " places");
+            if (asked) {
+                Router.sendText(ctx, HttpResponseStatus.TOO_MANY_REQUESTS, "this game is already open in " + MAX_SOCKETS + " places");
+            } else {
+                dropDead(c, ctx, req, seat, name);
+            }
             return;
         }
         c.clients.incrementAndGet();
@@ -1426,6 +1445,27 @@ public final class ChildProcessHost implements GameHost {
         });
     }
 
+    /**
+     * A phone that lost its network twice in a row left two dead sockets on its seat, which the reaper only closes after
+     * {@link Config#silentMs}: ping the seat's sockets, close the ones that say nothing, then let the new one try again.
+     */
+    private void dropDead(final Child c, final ChannelHandlerContext ctx, final FullHttpRequest req, final int seat, final String name) {
+        final long now = System.currentTimeMillis();
+        final List<Relay> open = c.relays.stream().filter(r -> r.seat == seat).toList();
+        open.forEach(r -> r.check(now));
+        req.retain();
+        ctx.executor().schedule(() -> {
+            try {
+                open.stream().filter(r -> r.heard < now).forEach(Relay::drop);
+                if (ctx.channel().isActive()) {
+                    relay(c, ctx, req, seat, name, true);
+                }
+            } finally {
+                req.release();
+            }
+        }, ANSWER_MS, TimeUnit.MILLISECONDS);
+    }
+
     private final class Relay extends SimpleChannelInboundHandler<WebSocketFrame> implements WebSocket.Listener {
         private final Child c;
         private final Channel ch;
@@ -1439,7 +1479,7 @@ public final class ChildProcessHost implements GameHost {
         private int queued;
         private long queuedChars;
         private boolean first = true;
-        private boolean counted = true; // the socket slot taken in relay()
+        private final AtomicBoolean counted = new AtomicBoolean(true); // the socket slot taken in relay()
         /** The game's first message (its welcome) has reached the browser: announcements may follow. */
         private volatile boolean welcomed;
         /** When the browser last sent anything, a pong included. */
@@ -1477,6 +1517,21 @@ public final class ChildProcessHost implements GameHost {
                 }
                 ch.writeAndFlush(new PingWebSocketFrame()).addListener(ChannelFutureListener.CLOSE_ON_FAILURE);
             });
+        }
+
+        /** Closes a socket that didn't answer; its slot is free at once. */
+        void drop() {
+            BridgeLog.info("game " + c.id + ": a browser socket didn't answer and another wants in, closing it");
+            uncount();
+            ch.close();
+        }
+
+        private void uncount() {
+            if (counted.compareAndSet(true, false)) {
+                c.seatClients[seat].decrementAndGet();
+                c.clients.decrementAndGet();
+                c.lastSeen = System.currentTimeMillis();
+            }
         }
 
         /** Handshake done: dial the child (on the channel's event loop). */
@@ -1559,12 +1614,7 @@ public final class ChildProcessHost implements GameHost {
         @Override
         public void channelInactive(final ChannelHandlerContext ctx) throws Exception {
             c.relays.remove(this);
-            if (counted) {
-                counted = false;
-                c.seatClients[seat].decrementAndGet();
-                c.clients.decrementAndGet();
-                c.lastSeen = System.currentTimeMillis();
-            }
+            uncount();
             final WebSocket ws = up;
             if (ws != null) {
                 ws.abort();
@@ -1605,7 +1655,7 @@ public final class ChildProcessHost implements GameHost {
 
         @Override
         public CompletionStage<?> onClose(final WebSocket ws, final int statusCode, final String reason) {
-            // 1005/1006 are "no code" markers that may not be sent; pass the rest (4001 stops the client retrying).
+            // 1005/1006 are "no code" markers that may not be sent; pass the rest (4001 and 4002 stop the client retrying).
             final int code = statusCode == 1005 || statusCode == 1006 || statusCode < 1000 ? 1000 : statusCode;
             ch.eventLoop().execute(() -> closeBrowser(code, reason == null ? "" : reason));
             return null;

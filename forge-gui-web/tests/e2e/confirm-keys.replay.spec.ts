@@ -60,3 +60,42 @@ for (const loop of [false, true]) {
     });
   }
 }
+
+test('Enter presses a focused foot button, and confirms again after a mouse click on one', async ({ page }) => {
+  const snapshot = readFileSync(new URL('../fixtures/sessions/zones.jsonl', import.meta.url), 'utf8')
+    .trim().split('\n').map((line) => JSON.parse(line)).find((m) => m.t === 'snapshot');
+  const replies: unknown[] = [];
+  await page.routeWebSocket('**/ws', (ws) => {
+    ws.onMessage((text) => {
+      const message = JSON.parse(String(text));
+      if (message.t === 'hello') {
+        ws.send(JSON.stringify({ t: 'welcome', proto: 1, session: 'foot-keys', forgeVersion: 'test', features: [], match: true, defaults: {} }));
+        ws.send(JSON.stringify(snapshot));
+        ws.send(JSON.stringify({
+          t: 'ask', seq: snapshot.seq + 1, id: 'q1', kind: 'split', title: 'Divide 3 damage', amount: 3, label: 'damage', rule: 'free', min: [0, 0], max: [3, 3],
+          items: Object.keys(snapshot.players).map((player, idx) => ({ idx, player, label: player })),
+        }));
+      } else if (message.t === 'rpc') {
+        ws.send(JSON.stringify({ t: 'rpcResult', id: message.id, ok: true, value: [] }));
+      } else if (message.t === 'reply') {
+        replies.push(message.value);
+      }
+    });
+  });
+  await page.goto('/?test=1#t=foot-keys');
+  await page.waitForFunction(() => !!window.__table);
+  await expect.poll(async () => {
+    await page.evaluate(() => window.__table.advance(100));
+    return page.getByTestId('ask-split').isVisible();
+  }).toBe(true);
+  const left = page.getByTestId('split-left');
+  await page.getByTestId('split-auto').click();
+  await expect(left).toHaveText('All 3 damage assigned');
+  await page.getByTestId('split-reset').focus();
+  await page.keyboard.press('Enter');
+  await expect(left).toHaveText('Tap a card = +1');
+  expect(replies).toEqual([]);
+  await page.getByTestId('split-auto').click();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => replies).toEqual([[3, 0]]);
+});

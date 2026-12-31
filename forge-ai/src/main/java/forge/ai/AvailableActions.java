@@ -13,6 +13,7 @@ import forge.game.zone.ZoneType;
 import org.tinylog.Logger;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -135,12 +136,12 @@ public final class AvailableActions {
 
     /**
      * The AI's payment check never uses a mana ability that itself costs mana (ComputerUtilMana.getAIPlayableMana), so
-     * a filter like Giant's Boulder ({1},{T}: one mana of any color) never fixes a color. Each usable filter turns one
-     * mana into one of a color it can make: retry with that many of the cost's colored shards made generic. Leans
-     * toward "playable", as the rest of this heuristic does.
+     * a filter like Giant's Boulder ({1},{T}: one mana of any color) never fixes a color, and a Signet or Cabal Coffers
+     * never adds any. Each usable one pays for as much of the cost as it makes, in the colors it can make, and its own
+     * cost is added as generic: retry with that. Leans toward "playable", as the rest of this heuristic does.
      */
     private static boolean canAffordThroughFilters(SpellAbility sa, Player player) {
-        List<Byte> filters = new java.util.ArrayList<>();
+        List<Filter> filters = new java.util.ArrayList<>();
         for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
             if (c.equals(sa.getHostCard())) {
                 continue;
@@ -159,8 +160,15 @@ public final class AvailableActions {
                         colors |= color;
                     }
                 }
-                if (colors != 0) {
-                    filters.add(colors);
+                int makes = ma.amountOfManaGenerated(true);
+                int costs = ma.getPayCosts().getTotalMana().getCMC();
+                if (c.getManaAbilities().stream().anyMatch(o -> o.getPayCosts() == null || !o.getPayCosts().hasManaCost())) {
+                    costs++; // like Sunken Ruins: this gives up its plain {T}: Add {C}, which the AI's check does count
+                }
+                if (makes > costs) {
+                    filters.add(new Filter(colors, makes, costs));
+                } else if (colors != 0) {
+                    filters.add(new Filter(colors, 1, 1));
                 }
                 break; // one activation per permanent: they share the tap
             }
@@ -168,20 +176,34 @@ public final class AvailableActions {
         if (filters.isEmpty()) {
             return false;
         }
+        // The ones that make extra last: that can pay for the others.
+        filters.sort(Comparator.comparingInt(f -> f.makes() - f.costs()));
         ManaCostBeingPaid cost = ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, player, true, 0, false);
-        boolean relaxed = false;
-        for (byte colors : filters) {
+        for (Filter f : filters) {
+            int left = f.makes();
             for (ManaCostShard shard : cost.getUnpaidShards()) {
-                if (shard != ManaCostShard.COLORED_X && (shard.getColorMask() & colors) != 0) {
+                if (left > 0 && shard != ManaCostShard.COLORED_X && (shard.getColorMask() & f.colors()) != 0) {
                     cost.decreaseShard(shard, 1);
-                    cost.increaseGenericMana(1);
-                    relaxed = true;
-                    break;
+                    left--;
+                }
+            }
+            if (f.makes() > f.costs()) {
+                int generic = Math.min(left, cost.getGenericManaAmount());
+                cost.decreaseGenericMana(generic);
+                left -= generic;
+            }
+            if (left < f.makes()) {
+                cost.increaseGenericMana(f.costs());
+                if (ComputerUtilMana.canPayManaCost(cost, sa, player, false)) {
+                    return true;
                 }
             }
         }
-        return relaxed && ComputerUtilMana.canPayManaCost(cost, sa, player, false);
+        return false;
     }
+
+    /** A mana ability that costs mana: the colors it can make, how much it makes, and what that takes. */
+    private record Filter(byte colors, int makes, int costs) {}
 
     private static boolean checkTimeout(long deadlineNanos, long timeoutMs) {
         if (System.nanoTime() < deadlineNanos) {

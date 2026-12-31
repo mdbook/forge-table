@@ -103,6 +103,10 @@ public final class TableSession {
     private volatile Consumer<Game> onGameFinished;
     private volatile Consumer<Game> onGameAttached;
     private volatile Supplier<JsonObject> presence;
+    /** The game starts from a board that isn't on the table yet: its opening questions are about nothing, and answered here. */
+    private volatile boolean boardPending;
+    /** A game between two people: where this seat's phase stops are kept, {mine, the opponent's}. Null: Forge's preferences. */
+    private volatile boolean[][] keptStops;
     /** The game on screen's log for the history panel; null before the first game. */
     private volatile GameHistory history;
 
@@ -171,6 +175,21 @@ public final class TableSession {
     public void setPresence(final Supplier<JsonObject> presence) {
         this.presence = presence;
     }
+
+    /** Until set back: Play and Keep are pressed for the player ({@link #flushPrompt}), as a board replaces the opening hand. */
+    public void setBoardPending(final boolean on) {
+        this.boardPending = on;
+    }
+
+    /**
+     * A game between two people: the seat's own place for its phase stops, {mine, the opponent's}, filled as a game ends
+     * and read as the next one starts. Both seats share this process, so they can't both use Forge's preferences.
+     */
+    public void setKeptStops(final boolean[][] stops) {
+        this.keptStops = stops;
+    }
+
+    boolean[][] keptStops() { return keptStops; }
 
     // ---------------------------------------------------------------- engine side
 
@@ -749,6 +768,10 @@ public final class TableSession {
             }
             return;
         }
+        if (boardPending && ("confirm".equals(kind) || "mulligan".equals(kind))) {
+            shown.selectButtonOK();
+            return;
+        }
         if (!gui.isPromptDirty() && pid == lastSentPid && !lastPromptCleared) {
             return;
         }
@@ -855,14 +878,25 @@ public final class TableSession {
         prompts.cancelAll();
     }
 
-    /** Persist the phase ladder to PHASE_HUMAN_* / PHASE_AI_*, as CMatchUI.writeMatchPreferences does. */
+    /** Persist the phase ladder to PHASE_HUMAN_* / PHASE_AI_*, as CMatchUI.writeMatchPreferences does, or to {@link #keptStops}. */
     private void saveStops() {
         final GameView gv = outbox.gameView();
         if (gv == null) {
             return;
         }
-        final ForgePreferences prefs = FModel.getPreferences();
         final PhaseType[] phases = PhaseType.values();
+        final boolean[][] kept = keptStops;
+        if (kept != null) {
+            for (final PlayerView pv : gv.getPlayers()) {
+                final boolean[] s = new boolean[phases.length];
+                for (int p = 1; p < phases.length; p++) {
+                    s[p] = gui.isStop(pv, phases[p]);
+                }
+                kept[gui.isLocalPlayer(pv) ? 0 : 1] = s;
+            }
+            return;
+        }
+        final ForgePreferences prefs = FModel.getPreferences();
         for (final PlayerView pv : gv.getPlayers()) {
             final FPref[] keys = gui.isLocalPlayer(pv) ? FPref.PHASES_HUMAN : FPref.PHASES_AI;
             for (int p = 1; p < phases.length && p - 1 < keys.length; p++) {
@@ -1101,8 +1135,40 @@ public final class TableSession {
 
     /** This seat concedes: every one of its original controllers (the act {@code concede}, or a claimed win against it). */
     public void concede() {
-        prompts.cancelAll();
+        final GameView gv = outbox.gameView();
+        final Game game = gv == null ? null : gv.getGame();
+        if (game == null || game.isGameOver()) {
+            prompts.cancelAll();
+        } else {
+            setConceded(); // first: a question cancelled below lets the game thread go on, up to its next game-over check
+            releaseAsks(game, 0);
+        }
         base.invokeInEdtLater(() -> concedeWhenSafe(0));
+    }
+
+    private void setConceded() {
+        for (final IGameController c : gui.getOriginalGameControllers()) {
+            if (c instanceof PlayerControllerHuman pch && pch.getPlayer() != null) {
+                pch.getPlayer().concede();
+            }
+        }
+    }
+
+    /**
+     * Cancels the open questions of both seats, again until the conceded {@code game} has ended (one answered may lead to
+     * another): whoever's it is, it holds bridge-ui or the game thread, and the concede needs both. Never on bridge-ui.
+     */
+    private void releaseAsks(final Game game, final int tries) {
+        final GameView gv = outbox.gameView();
+        if (gameOver != null || gv == null || gv.getGame() != game || tries >= CONCEDE_TRIES) {
+            return;
+        }
+        prompts.cancelAll();
+        final TableSession p = peer;
+        if (p != null) {
+            p.prompts.cancelAll();
+        }
+        CompletableFuture.delayedExecutor(CONCEDE_RETRY_MS, TimeUnit.MILLISECONDS).execute(() -> releaseAsks(game, tries + 1));
     }
 
     /**
@@ -1124,11 +1190,7 @@ public final class TableSession {
             }
             return;
         }
-        for (final IGameController c : gui.getOriginalGameControllers()) {
-            if (c instanceof PlayerControllerHuman pch && pch.getPlayer() != null) {
-                pch.getPlayer().concede();
-            }
-        }
+        setConceded();
         CompletableFuture.delayedExecutor(CONCEDE_RETRY_MS, TimeUnit.MILLISECONDS).execute(() -> base.invokeInEdtLater(() -> concedeWhenSafe(tries + 1)));
     }
 

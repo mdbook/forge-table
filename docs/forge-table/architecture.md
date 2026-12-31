@@ -64,7 +64,9 @@ when it's ready.
   that change whenever they move or their library is shuffled, so the real id of a card you can't see never reaches
   your browser. Each update is a diff against what that viewer was last sent.
 - `Outbox` gives every message for one viewer a sequence number under one lock. A client that reconnects gets a
-  snapshot consistent with the last sequence number it saw.
+  snapshot consistent with the last sequence number it saw. A seat is played in one place: a second tab or device
+  takes it over, and the first page's socket is closed with code 4002. That page says so and offers to take the game
+  back; it doesn't reconnect by itself.
 - `PromptService` turns Forge's blocking GUI calls (choose a target, order triggers, pay a cost) into asynchronous
   prompts. Every answer is checked against the prompt it was made for, so a late or double click can't land on a
   prompt the player hasn't seen.

@@ -91,17 +91,27 @@ public final class ViewProjector {
 
     /**
      * Cards in an opponent's hand that were revealed to the viewer (Forge's reveal: Thoughtseize, Duress, a card
-     * revealed as a cost…): shown face up there until they leave the hand (the opponent's hand view). Forge's
-     * own rule ({@code canBeShownTo}) forgets a reveal at once.
+     * revealed as a cost…): shown face up there until they leave the hand (the opponent's hand view), or until any
+     * card leaves it unseen (see {@link #forgetSecretPicks}). Forge's own rule ({@code canBeShownTo}) forgets a
+     * reveal at once.
      */
     private final Set<Integer> revealedInHand = new java.util.HashSet<>();
 
     /**
      * The viewer's own hand cards that an opponent currently knows about (reveal, Duress-style look,
      * revealed-top, etc.; the inverse of {@link #revealedInHand}). Forgotten once the card leaves the
-     * viewer's hand, same as the engine itself forgets a reveal at once.
+     * viewer's hand, same as the engine itself forgets a reveal at once, or once any card leaves it unseen.
      */
     private final Set<Integer> revealedToOpponent = new java.util.HashSet<>();
+
+    /** Each hand's cards at the last pass (zone key -> card ids), with those that left it and may still turn face down. */
+    private final Map<String, Set<Integer>> lastHands = new HashMap<>();
+
+    /** A spell or ability resolved since the last pass: what it exiled face up stays face up. */
+    private boolean resolved;
+
+    /** Hand cards whose id changed only because their hand was forgotten: that is no move, so no beat may name the old id. */
+    private final Set<Integer> forgottenInHand = new java.util.HashSet<>();
 
     /**
      * Cards in a library the viewer knows (an opponent reveals a card and puts it on top): revealed there, or put
@@ -113,6 +123,9 @@ public final class ViewProjector {
 
     /** Cards revealed to the viewer since the last spell or ability resolved. */
     private final Set<Integer> revealedRecently = new java.util.HashSet<>();
+
+    /** The viewer's hand cards revealed to an opponent since then. */
+    private final Set<Integer> shownRecently = new java.util.HashSet<>();
 
     /** Cards put into each library (zone key) since the last resolution, in order, and the library's player. */
     private final Map<String, List<Integer>> enteredLibrary = new HashMap<>();
@@ -204,6 +217,7 @@ public final class ViewProjector {
         for (final CardView cv : cards) {
             if (cv != null && cv.getZone() == forge.game.zone.ZoneType.Hand && viewer != null && viewer.equals(cv.getOwner())) {
                 revealedToOpponent.add(cv.getId());
+                shownRecently.add(cv.getId());
             }
         }
     }
@@ -211,7 +225,8 @@ public final class ViewProjector {
     /**
      * A card went into {@code library} (from {@code from}). It is forgotten for now; {@link #onResolved} decides. The
      * viewer knew it if it was revealed this resolution, or, coming from outside a library, identified to them (a
-     * public zone, a revealed hand card). Within a library only a reveal counts: a scry or a reorder is hidden.
+     * public zone, their own hand). Within a library only a reveal counts: a scry or a reorder is hidden. So is which
+     * card an opponent puts back from their hand, even one revealed there before.
      */
     public void onToLibrary(final CardView card, final forge.game.zone.ZoneType from, final PlayerView library) {
         if (card == null || library == null) {
@@ -222,8 +237,9 @@ public final class ViewProjector {
         knownInLibrary.remove(id);
         enteredLibrary.computeIfAbsent(key, k -> new ArrayList<>()).add(id);
         libraryOwners.put(key, library);
-        final boolean fromLibrary = from == forge.game.zone.ZoneType.Library;
-        if (revealedRecently.contains(id) || !fromLibrary && (revealedInHand.contains(id) || identified(clientIdByCard.get(id))
+        final boolean hidden = from == forge.game.zone.ZoneType.Library
+                || from == forge.game.zone.ZoneType.Hand && revealedInHand.contains(id) && !library.equals(viewer);
+        if (revealedRecently.contains(id) || !hidden && (identified(clientIdByCard.get(id))
                 || identified(limbo.get(id)) || identified(priorIds.get(id)))) {
             enteredKnown.add(id);
         }
@@ -252,6 +268,8 @@ public final class ViewProjector {
         libraryOwners.clear();
         enteredKnown.clear();
         revealedRecently.clear();
+        shownRecently.clear();
+        resolved = true;
     }
 
     /** Forget library slot ids (and what the viewer knew of its cards) for a player whose library was shuffled. */
@@ -332,6 +350,9 @@ public final class ViewProjector {
             limbo.clear(); // cards that left the game for good (tokens, conjured copies)
         }
         priorIds.keySet().retainAll(clientIdByCard.keySet());
+        priorIds.keySet().removeAll(forgottenInHand);
+        forgottenInHand.clear();
+        resolved = false;
         return patch.size() == 0 ? null : patch;
     }
 
@@ -376,6 +397,7 @@ public final class ViewProjector {
         final Map<Integer, CardView> hidden = new HashMap<>();
         final List<PlayerView> players = new ArrayList<>();
         gv.getPlayers().forEach(players::add);
+        forgetSecretPicks(gv, players);
         final Set<Integer> passLibrary = new java.util.HashSet<>();
         for (final PlayerView p : players) {
             for (final TrackableProperty zone : ViewCodec.PLAYER_ZONES) {
@@ -415,12 +437,9 @@ public final class ViewProjector {
         }
         opaque.keySet().retainAll(seenOpaque.keySet());
         // A revealed card that left the hand is unknown again if it ever comes back (shuffled in, drawn again).
-        revealedInHand.removeIf(id -> {
-            final CardView cv = handCard(players, id);
-            return cv == null;
-        });
+        revealedInHand.removeIf(id -> !inHand(id));
         // Same rule for the inverse: a card the opponent knew about clears once it leaves the hand.
-        revealedToOpponent.removeIf(id -> handCard(players, id) == null);
+        revealedToOpponent.removeIf(id -> !inHand(id));
         knownInLibrary.keySet().retainAll(passLibrary);
 
         // Pass 2: encode.
@@ -465,15 +484,78 @@ public final class ViewProjector {
         return out;
     }
 
-    private CardView handCard(final List<PlayerView> players, final int id) {
+    /** Whether a card was in a hand at the start of this pass (or is just leaving one). */
+    private boolean inHand(final int id) {
+        return lastHands.values().stream().anyMatch(hand -> hand.contains(id));
+    }
+
+    /**
+     * Which card leaves a hand for where the other side can't identify it (put back on the library, exiled or cast
+     * face down) is its owner's secret. If that side knew some of the hand's cards, going on showing the ones that
+     * stayed would tell, so the whole hand is unknown again. A card revealed in this same resolution is no secret.
+     */
+    private void forgetSecretPicks(final GameView gv, final List<PlayerView> players) {
+        if (viewer == null) {
+            return;
+        }
         for (final PlayerView p : players) {
-            for (final CardView cv : zoneCards(p, TrackableProperty.Hand)) {
-                if (cv.getId() == id) {
-                    return cv;
+            final String key = zoneKey(p, ViewCodec.key(TrackableProperty.Hand));
+            final boolean mine = p.equals(viewer);
+            final Set<Integer> known = mine ? revealedToOpponent : revealedInHand;
+            final Set<Integer> shown = mine ? shownRecently : revealedRecently;
+            final Set<Integer> hand = new java.util.HashSet<>();
+            zoneCards(p, TrackableProperty.Hand).forEach(cv -> hand.add(cv.getId()));
+            final Set<Integer> all = new java.util.HashSet<>(hand);
+            // In no zone yet, or exiled face up: the engine turns a card foretold or exiled face down over after its move.
+            final Set<Integer> leaving = new java.util.HashSet<>();
+            final Set<Integer> secret = new java.util.HashSet<>();
+            for (final int id : lastHands.getOrDefault(key, Set.of())) {
+                if (!all.add(id)) {
+                    continue;
+                }
+                final CardView cv = findCard(gv, players, id);
+                if (cv != null && !shown.contains(id) && players.stream().noneMatch(o -> !o.equals(p) && identifiedTo(cv, o))) {
+                    secret.add(id);
+                } else if (cv == null || !resolved && cv.getZone() == forge.game.zone.ZoneType.Exile) {
+                    leaving.add(id);
+                }
+            }
+            if (!secret.isEmpty() && all.stream().anyMatch(known::contains)) {
+                known.removeAll(all);
+                if (!mine) {
+                    // New slot ids for the cards that stay, and one of no known slot for the card that left.
+                    opaque.values().removeIf(v -> v[0].equals(key));
+                    forgottenInHand.addAll(hand);
+                    secret.forEach(id -> priorIds.put(id, newOpaqueId()));
+                }
+            }
+            hand.addAll(leaving);
+            lastHands.put(key, hand);
+        }
+    }
+
+    private static boolean identifiedTo(final CardView cv, final PlayerView p) {
+        return cv.canBeShownTo(p) && cv.canFaceDownBeShownTo(p);
+    }
+
+    /** A card in any zone or on the stack, or {@code null} while it is between two zones. */
+    private CardView findCard(final GameView gv, final List<PlayerView> players, final int id) {
+        for (final PlayerView p : players) {
+            for (final TrackableProperty zone : ViewCodec.PLAYER_ZONES) {
+                for (final CardView cv : zoneCards(p, zone)) {
+                    if (cv.getId() == id) {
+                        return cv;
+                    }
                 }
             }
         }
-        return null;
+        for (final StackItemView si : stackItems(gv)) {
+            if (si.getSourceCard() != null && si.getSourceCard().getId() == id) {
+                return si.getSourceCard();
+            }
+        }
+        final CardView cast = enteringStack.get(id);
+        return cast != null && cast.getZone() == forge.game.zone.ZoneType.Stack ? cast : null;
     }
 
     private static String zoneKey(final PlayerView p, final String zone) {

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { bootView, type DeckList, type DirectInvite, type MatchInfo, type OpenGame } from './api';
-import { Boot, InviteCard, Sheet, Waiting } from './Lobby';
+import { Boot, InviteCard, onReturn, Sheet, Waiting } from './Lobby';
 
 const starting = (progress?: MatchInfo['progress']): MatchInfo => ({ id: 'a1', status: 'starting', created: 1, ...(progress ? { progress } : {}) });
 
@@ -119,6 +119,22 @@ describe('waiting for you', () => {
   it('says nothing is waiting when it is empty', () => {
     expect(html([], [])).toContain('Nothing waiting');
     expect(html([], [])).not.toContain('data-testid="waiting"');
+  });
+});
+
+describe('coming back with the browser’s Back button', () => {
+  it('stops opening the game when the page is shown again as it was left, not when it loads', () => {
+    const win = new EventTarget() as unknown as Window;
+    let returns = 0;
+    const undo = onReturn(win, () => returns++);
+    const show = (persisted: boolean) => win.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    show(false);
+    expect(returns).toBe(0);
+    show(true);
+    expect(returns).toBe(1);
+    undo();
+    show(true);
+    expect(returns).toBe(1);
   });
 });
 

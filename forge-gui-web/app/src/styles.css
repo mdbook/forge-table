@@ -1404,7 +1404,7 @@ button {
 
 /* ---------------------------------------------------------------- toasts / flash */
 
-/* The router's "update now": the server restarts, and this game ends, in N seconds. */
+/* The router's "update now": the server restarts in N seconds. */
 .restart-banner {
   position: absolute;
   top: calc(var(--oy) + 8 * var(--s) * 1px);
@@ -2985,6 +2985,12 @@ button {
   border: 1px solid var(--border);
   padding: 2px 10px;
   border-radius: 999px;
+}
+
+/* The table isn't this page's any more (TableHud.tsx connectionView): over the start screen (50) and every table piece. */
+.conn-scrim {
+  z-index: 59;
+  background: rgba(5, 6, 8, 0.58);
 }
 
 /* ---------------------------------------------------------------- start screen: AI note, card art, import */

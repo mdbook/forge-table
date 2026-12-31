@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchInfo } from './api';
-import { ageText, countdown, defaultDeck, endAsk, friendArrived, friendMatch, gameIdFromPath, guestCodeFromPath, hasLiveInvite, inviteState, joinCodeFromPath, opponentName, pvpRow, rememberDeck, rememberedDeck } from './pvp';
+import { ageText, countdown, defaultDeck, endAsk, endLabel, friendArrived, friendMatch, gameIdFromPath, guestCodeFromPath, hasLiveInvite, inviteState, joinCodeFromPath, opponentName, pvpRow, rememberDeck, rememberedDeck } from './pvp';
 
 const NOW = 1_000_000;
 const url = 'https://mtg.example/join/abcdefghijklmnopqrstuvwxyz';
@@ -59,6 +59,10 @@ describe('a pvp game row', () => {
     expect(opponentName(game())).toBeNull();
   });
 
+  it('says a game that died before anyone joined crashed, not that it waits for a friend', () => {
+    expect(pvpRow(game({ status: 'crashed', error: 'boom', invite: { url, expires: NOW + 90_000 } }), NOW)).toEqual({ phase: 'crashed' });
+  });
+
   it('only ticks a countdown while some waiting game has a live link', () => {
     const live = game({ invite: { url, expires: NOW + 5 } });
     const dead = game({ invite: { url, expires: NOW - 5 } });
@@ -87,6 +91,20 @@ describe('texts', () => {
     expect(endAsk({ mode: 'pvp', status: 'playing' })).toBe('This concedes the game.');
     expect(endAsk({ mode: 'pvp', status: 'ready', waiting: true })).toBeNull();
     expect(endAsk({ mode: 'ai', status: 'playing' })).toBeNull();
+  });
+
+  it('asks before ending a paused pvp game, which goes for both players, and never calls that conceding', () => {
+    expect(endAsk({ mode: 'pvp', status: 'paused' })).toBe('This ends the saved game for both of you.');
+    expect(endLabel({ mode: 'pvp', status: 'paused' })).toBe('End game');
+    expect(endAsk({ mode: 'ai', status: 'paused' })).toBeNull();
+  });
+
+  it('names the End button for what it does', () => {
+    expect(endLabel({ mode: 'pvp', status: 'playing' })).toBe('Concede');
+    expect(endLabel({ mode: 'pvp', status: 'ready', waiting: true })).toBe('Cancel game');
+    expect(endLabel({ mode: 'pvp', status: 'crashed', waiting: true })).toBe('Remove');
+    expect(endLabel({ mode: 'ai', status: 'over' })).toBe('Remove');
+    expect(endLabel({ mode: 'ai', status: 'playing' })).toBe('End game');
   });
 });
 

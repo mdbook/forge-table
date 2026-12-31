@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AdminSection, adminMode, adminSides, adminState, spanText, updateConfirmText } from './Admin';
+import { AdminSection, adminMode, adminSides, adminState, spanText, updateConfirmText, updateEffect } from './Admin';
 import { LobbyApi, type AdminList, type AdminMatch } from './api';
 
 const LIST: AdminList = {
@@ -60,14 +60,23 @@ describe('lobby admin section', () => {
 
   it('shows the countdown instead of the button while restarting', () => {
     const html = render(true, { ...LIST, restartIn: 42 });
-    expect(html).toContain('Restarting in 42 s');
+    expect(html).toContain('Restarting in 42 s. Games with a guest end, the others are saved.');
     expect(html).not.toContain('data-testid="admin-update"');
   });
 
-  it('says how many games are open and that only games with a guest end', () => {
+  it('says how many games Update now ends', () => {
     expect(updateConfirmText(0)).toBe('Restart the server now? No game is open.');
-    expect(updateConfirmText(1)).toBe('Restart the server in 60 s? 1 game is open. Saved games resume after it; games with a guest end.');
-    expect(updateConfirmText(3)).toContain('3 games are open');
+    expect(updateConfirmText(1)).toBe('Restart the server now? 1 game will end in 60 s (the players are warned).');
+    expect(updateConfirmText(3)).toContain('3 games will end');
+  });
+
+  it('says how many it saves: only a game with a guest, or that nobody has joined, ends', () => {
+    expect(updateConfirmText(0, 2)).toBe('Restart the server now? 2 games will be saved and picked up after it (the players are warned).');
+    expect(updateConfirmText(1, 1)).toBe('Restart the server now? 1 game will end in 60 s, 1 game will be saved and picked up after it (the players are warned).');
+    const withGuest: AdminMatch = { ...FRIEND, players: [FRIEND.players![0]!, { seat: 1, name: 'Gus (guest)', guest: true, connected: true }] };
+    expect(updateEffect([AI, FRIEND, GUEST, withGuest])).toEqual({ ends: 2, saved: 2 });
+    expect(updateEffect([{ ...withGuest, status: 'paused' }, { ...AI, status: 'paused' }, { ...GUEST, status: 'crashed' }, { ...AI, status: 'stopping' }])).toEqual({ ends: 1, saved: 0 });
+    expect(render(true)).not.toContain('ends all games');
   });
 });
 
@@ -120,6 +129,7 @@ describe('admin rows', () => {
     expect(adminState(GUEST)).toEqual({ text: 'Waiting for a friend', sub: 'Guests allowed' });
     expect(adminState({ ...GUEST, waiting: undefined, progress: { label: 'Loading cards', pct: 39.6 } } as AdminMatch).text).toBe('Loading cards · 40%');
     expect(adminState({ ...FRIEND, status: 'crashed', error: 'out of memory' })).toEqual({ text: 'Crashed: out of memory', warn: true });
+    expect(adminState({ ...GUEST, status: 'crashed', error: 'out of memory' })).toEqual({ text: 'Crashed: out of memory', warn: true });
   });
 
   it('renders a row per game with its mode badge, players, decks, life and who is not at the table', () => {

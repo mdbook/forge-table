@@ -145,7 +145,7 @@ const groupPeek = (u: RowUnit) => Math.min(u.more?.length ?? 0, GROUP_SHOWN) * G
 
 /**
  * Identical permanents share one slot (QA: forty lands ran off the table): same name and art, token or not,
- * tapped, sick, P/T, counters, damage, controller and UI marks. A card in combat, carrying attachments, face down,
+ * tapped, sick, P/T, keywords, counters, damage, controller and UI marks. A card in combat, carrying attachments, face down,
  * or in `apart` stands alone; any change splits it out on the next model.
  */
 export function groupUnits(units: RowUnit[], cards: Record<CardId, Card | undefined>, marks: ReadonlyMap<CardId, string> | undefined, apart: ReadonlySet<CardId>): RowUnit[] {
@@ -155,7 +155,7 @@ export function groupUnits(units: RowUnit[], cards: Record<CardId, Card | undefi
     const c = cards[u.id];
     const lone = !c || c.attacking || c.blocking || c.facedown || c.phasedOut || (c.attachedCards?.length ?? 0) > 0 || apart.has(u.id);
     const s = c?.state;
-    const key = lone ? '' : [s?.name, s?.imageKey, c.token, c.tapped, c.sickness, s?.power, s?.toughness, s?.loyalty, JSON.stringify(c.counters ?? {}), c.damage ?? 0, c.controller, marks?.get(u.id) ?? ''].join('|');
+    const key = lone ? '' : [s?.name, s?.imageKey, c.token, c.tapped, c.sickness, s?.power, s?.toughness, s?.loyalty, (s?.keywords ?? []).map((k) => k.title).sort().join(), JSON.stringify(c.counters ?? {}), c.damage ?? 0, c.controller, marks?.get(u.id) ?? ''].join('|');
     const top = key ? byKey.get(key) : undefined;
     if (top) (top.more ??= []).push(u.id);
     else {
@@ -602,21 +602,28 @@ export function computeLayout(input: LayoutInput): Layout {
   const perHost = new Map<CardId, number>();
   for (const [, host] of attached) perHost.set(host, (perHost.get(host) ?? 0) + 1);
   const seen = new Map<CardId, number>();
-  for (const [id, host, player] of attached) {
-    const hp = cards.get(host);
-    if (!hp) continue;
-    const mine = player === viewer;
-    const k = seen.get(host) ?? 0;
-    seen.set(host, k + 1);
-    const step = Math.max(0.105, Math.min(ATTACH_OFFSET, 0.48 / perHost.get(host)!));
-    cards.set(id, {
-      ...hp,
-      id,
-      y: hp.y + (mine ? -1 : 1) * hp.h * step * (k + 1),
-      rot: model.cards[id]?.tapped ? ROT_90 : 0,
-      faceUp: isFaceUp(id, model.cards[id]),
-      z: hp.z - 1 - k * 0.01,
-    });
+  // Hosts first: an Aura on an Equipment listed after it (the opponent's, say) waits for the next round.
+  for (let todo = attached, waiting: typeof attached = []; todo.length > 0; todo = waiting, waiting = []) {
+    for (const [id, host, player] of todo) {
+      const hp = cards.get(host);
+      if (!hp) {
+        waiting.push([id, host, player]);
+        continue;
+      }
+      const mine = player === viewer;
+      const k = seen.get(host) ?? 0;
+      seen.set(host, k + 1);
+      const step = Math.max(0.105, Math.min(ATTACH_OFFSET, 0.48 / perHost.get(host)!));
+      cards.set(id, {
+        ...hp,
+        id,
+        y: hp.y + (mine ? -1 : 1) * hp.h * step * (k + 1),
+        rot: model.cards[id]?.tapped ? ROT_90 : 0,
+        faceUp: isFaceUp(id, model.cards[id]),
+        z: hp.z - 1 - k * 0.01,
+      });
+    }
+    if (waiting.length === todo.length) break;
   }
 
   // My hand.

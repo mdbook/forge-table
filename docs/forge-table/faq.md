@@ -98,6 +98,7 @@ any `--decks` folder. With the release zip that user folder is `user/forge/`, so
 | Random `502`s on writes behind the proxy | The proxy reuses idle connections longer than the router's 150 s. Lower its upstream keep-alive. |
 | Blank page | The server was built with `-Dskip.web` and started without `--web`, so it has no client to serve. |
 | WebSocket closes with code 4001 | The token in the page doesn't match. Reload using the link from the `FORGE_TABLE_READY` line. |
+| "Open somewhere else" over the table (WebSocket code 4002) | The game was opened in another tab or on another device, which took it over. "Play here" takes it back. |
 | A game in the lobby says `crashed` | The game's process exited. The lobby shows a short reason; the details are in the router's log and in `<data>/matches/<id>/child.log` (or `<data>/ended/<id>/child.log` once it's gone). Out of memory is the usual cause: lower `FT_MAX_MATCHES` or give the host more RAM. |
 | "The server is full (N games running)" | The total cap is reached. Raise `FT_MAX_MATCHES` if the host has the RAM, or end some games. |
 | Cards have no pictures | Card art is `off`, Scryfall can't be reached, or the first-run index is still building (about 80 MB to stream). The table works meanwhile. |

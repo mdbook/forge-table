@@ -123,7 +123,7 @@ public final class Router {
         public String groupsHeader;
         /** What the group list is joined with (Authentik: |). */
         public String groupsSeparator = ",";
-        /** https://host[:port] for absolute links (og: tags, invites) when the request's Host header is missing or unusable. */
+        /** https://host[:port] for absolute links (og: tags, invites) when the request's Host header is this host, missing or unusable. */
         public String publicUrl;
         /** Members of this group are admins (proxy mode only; null: nobody is). */
         public String adminGroup;
@@ -136,7 +136,7 @@ public final class Router {
         /** Native sign-in: a session ends after this long unused, and this long after sign-in at the latest. */
         public long sessionIdleMs = 14 * DAY_MS;
         public long sessionMaxMs = 30 * DAY_MS;
-        /** Native sign-in over plain http (a LAN without TLS): session cookies without Secure. */
+        /** Native sign-in over plain http (a LAN without TLS): session and guest cookies without Secure, http links. */
         public boolean insecureCookies;
         /** Header mode: where the lobby's "Sign out" goes (the proxy's sign-out URL); null: no such button. */
         public String logoutUrl;
@@ -220,7 +220,7 @@ public final class Router {
         public final ChildProcessHost.Config child = new ChildProcessHost.Config();
         /** pvp: an invite link works this long after it was made. */
         public long inviteMs = 15 * 60_000L;
-        /** pvp: a game nobody joined within this long is ended. */
+        /** pvp: a game nobody joined within this long is ended, once its last link has run out. */
         public long waitingMs = 30 * 60_000L;
         /** pvp: at most this many invite links per person per {@link #mintWindowMs}. */
         public int mintLimit = 10;
@@ -1212,21 +1212,25 @@ public final class Router {
     static final java.util.regex.Pattern JOIN_PATH = java.util.regex.Pattern.compile("/join/[A-Za-z0-9_-]{1,64}/?");
 
     String origin(final FullHttpRequest req) {
-        return origin(req, o.publicUrl);
+        return origin(req, o.publicUrl, o.insecureCookies);
     }
 
     /**
      * https://host from the Host header for the lobby's og: tags and invite links (a strict host[:port] only), else
-     * {@code publicUrl} (--public-url), else http://localhost.
+     * {@code publicUrl} (--public-url), else http://localhost. The public URL's own host keeps its scheme; any other is
+     * http when {@code plainHttp} (--insecure-cookies: there is no TLS).
      */
-    static String origin(final FullHttpRequest req, final String publicUrl) {
+    static String origin(final FullHttpRequest req, final String publicUrl, final boolean plainHttp) {
         final String host = req.headers().get(HttpHeaderNames.HOST);
         final String h = host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
         if (!h.matches("[a-z0-9.-]{1,253}(:[0-9]{1,5})?")) {
             return publicUrl != null ? publicUrl : "http://localhost";
         }
+        if (publicUrl != null && publicUrl.endsWith("://" + h)) {
+            return publicUrl;
+        }
         final String name = h.replaceFirst(":[0-9]+$", "");
-        return (name.equals("localhost") || name.matches("127(\\.[0-9]+){3}") ? "http://" : "https://") + h;
+        return (plainHttp || name.equals("localhost") || name.matches("127(\\.[0-9]+){3}") ? "http://" : "https://") + h;
     }
 
     /** The lobby page and the bundle it loads (same bundle as the table page). */
@@ -1456,9 +1460,11 @@ public final class Router {
     private static JsonObject pvpFacts(final PvpGame p) {
         final JsonObject f = new JsonObject();
         f.addProperty("creator", p.creator.id());
+        f.addProperty("creatorName", p.creator.name());
         final Principal j = p.joiner;
         if (j != null && j.kind() == Kind.USER) {
             f.addProperty("joiner", j.id());
+            f.addProperty("joinerName", j.name());
         }
         f.addProperty("listed", p.listed);
         final JsonObject out = new JsonObject();
@@ -1471,9 +1477,15 @@ public final class Router {
         if (!f.has("creator") || !f.has("joiner")) {
             return null;
         }
-        final PvpGame p = new PvpGame(id, Principal.user(f.get("creator").getAsString()), f.has("listed") && f.get("listed").getAsBoolean(), false);
-        p.joiner = Principal.user(f.get("joiner").getAsString());
+        final PvpGame p = new PvpGame(id, keptUser(f, "creator"), f.has("listed") && f.get("listed").getAsBoolean(), false);
+        p.joiner = keptUser(f, "joiner");
         return p;
+    }
+
+    /** The user kept as {@code seat} in {@link #pvpFacts}, by the name others see; facts from before names were kept have the login only. */
+    private static Principal keptUser(final JsonObject f, final String seat) {
+        final String id = f.get(seat).getAsString();
+        return new Principal(Kind.USER, id, f.has(seat + "Name") ? f.get(seat + "Name").getAsString() : id);
     }
 
     /** {forge sha, built_at}: from the packaged zip's version.json in the working folder, else the jar's Forge-Commit. */
@@ -1893,9 +1905,9 @@ public final class Router {
     }
 
     /**
-     * An admin's "update now": no new games from now on; every open game is told it ends in
-     * {@link Options#updateCountdownMs} (a countdown banner); then every game is ended and the router drains and
-     * exits. A second call while counting down changes nothing.
+     * An admin's "update now": no new games from now on; every open game is told the server restarts in
+     * {@link Options#updateCountdownMs} (a countdown banner); then the games a restart can't keep are ended and the
+     * router drains and exits. A second call while counting down changes nothing.
      */
     void updateNow(final String by) {
         synchronized (capLock) {
@@ -1975,7 +1987,7 @@ public final class Router {
 
     /**
      * A game as its member at {@code seat} sees it in the lobby: status and boot progress, its mode, both players' names,
-     * and for a pvp game's creator whether it is listed and, while nobody has joined, its live invite link.
+     * and for a pvp game's creator whether it is listed and, while somebody can still join, its live invite link.
      */
     private JsonObject toJson(final GameHost.Game g, final int seat, final String origin) {
         final JsonObject j = new JsonObject();
@@ -2016,8 +2028,9 @@ public final class Router {
             }
             if (seat == 0) {
                 j.addProperty("listed", pg.listed);
+                final boolean open = pg.joiner == null && g.status() != GameHost.Status.CRASHED; // nobody can join a crashed game
                 synchronized (capLock) {
-                    if (pg.joiner == null && pg.code != null && pg.codeExpires > System.currentTimeMillis()) {
+                    if (open && pg.code != null && pg.codeExpires > System.currentTimeMillis()) {
                         final JsonObject inv = new JsonObject();
                         inv.addProperty("url", origin + (pg.guests ? "/g/join/" : "/join/") + pg.code);
                         inv.addProperty("expires", pg.codeExpires);
@@ -2026,7 +2039,7 @@ public final class Router {
                     }
                 }
                 final DirectInvite d = live(pg);
-                if (pg.joiner == null && d != null) {
+                if (open && d != null) {
                     final JsonObject inv = new JsonObject();
                     inv.addProperty("name", d.to().name());
                     inv.addProperty("expires", d.expires());
@@ -2191,7 +2204,7 @@ public final class Router {
         return live;
     }
 
-    /** POST /api/matches/{id}/resume: a member starts a paused game again from its save (the server cap applies). */
+    /** POST /api/matches/{id}/resume: a member starts a paused game again from its save (the server's caps apply). */
     private void resume(final ChannelHandlerContext ctx, final FullHttpRequest req, final Principal who, final String id) {
         final GameHost.Game g = host.status(id);
         if (g == null || g.status() == GameHost.Status.STOPPING) {
@@ -2213,6 +2226,12 @@ public final class Router {
             if (g.status() == GameHost.Status.PAUSED && live >= maxMatches) {
                 sendError(ctx, req, HttpResponseStatus.SERVICE_UNAVAILABLE,
                         "The server is full (" + live + " games running). Try again when a game ends.");
+                return;
+            }
+            final PvpGame p = pvp.get(id);
+            if (g.status() == GameHost.Status.PAUSED && p != null && isGuest(p.joiner) && guestGames() >= o.maxGuestGames) {
+                sendError(ctx, req, HttpResponseStatus.SERVICE_UNAVAILABLE,
+                        "The server already has " + o.maxGuestGames + " games with guests. Try again when one ends.");
                 return;
             }
             r = host.resume(id);
@@ -2280,7 +2299,7 @@ public final class Router {
             return;
         }
         final GameHost.Game g = host.status(id);
-        if (g == null || g.status() == GameHost.Status.STOPPING) {
+        if (g == null || g.status() == GameHost.Status.STOPPING || g.status() == GameHost.Status.CRASHED) {
             sendError(ctx, req, HttpResponseStatus.NOT_FOUND, "No such game.");
             return;
         }
@@ -2422,7 +2441,7 @@ public final class Router {
     /**
      * {@code DELETE /api/matches/<id>} by a member. Against the AI, or a pvp game nobody has joined: the game ends. A pvp
      * game with both players: that seat concedes (the other wins) and the game ends as usual; if no match is in
-     * progress there (still choosing decks, already over) the game ends.
+     * progress there (still choosing decks, already over, paused) the game ends, and a paused one's save with it: no result.
      */
     private void leave(final ChannelHandlerContext ctx, final FullHttpRequest req, final Principal who, final GameHost.Game g) {
         final PvpGame p = pvp.get(g.id());
@@ -2452,8 +2471,8 @@ public final class Router {
     }
 
     /**
-     * Every {@link Options#waitingTickMs}: end pvp games nobody joined within {@link Options#waitingMs}, drop expired
-     * codes, and forget games the host no longer has.
+     * Every {@link Options#waitingTickMs}: end pvp games nobody joined within {@link Options#waitingMs} (once their link
+     * has run out too: its countdown is a promise), drop expired codes, and forget games the host no longer has.
      */
     void reapWaiting() {
         final long now = System.currentTimeMillis();
@@ -2472,7 +2491,7 @@ public final class Router {
                     pvp.remove(p.id);
                     continue;
                 }
-                if (p.joiner != null || now - p.created < o.waitingMs || g.status() == GameHost.Status.STOPPING) {
+                if (p.joiner != null || p.code != null || now - p.created < o.waitingMs || g.status() == GameHost.Status.STOPPING) {
                     continue;
                 }
                 p.closed = true;
@@ -3146,18 +3165,23 @@ public final class Router {
             g = found;
         }
         BridgeLog.info("game " + g.id() + ": guest " + who.id().substring(0, 10) + "… (\"" + who.name() + "\") joined with invite " + code.substring(0, 4) + "…");
-        // Secure holds on http://localhost and 127.0.0.1 too (browsers count loopback as secure), so tests need no exception.
-        final String cookie = GUEST_COOKIE + "=" + token + "; Path=/g/" + g.id() + "/; Max-Age=" + o.guestMs / 1000 + "; HttpOnly; Secure; SameSite=Strict";
+        // Secure holds on http://localhost and 127.0.0.1 too (browsers count loopback as secure), so tests need no exception;
+        // over plain http elsewhere (--insecure-cookies) a browser would drop the cookie.
+        final String cookie = GUEST_COOKIE + "=" + token + "; Path=/g/" + g.id() + "/; Max-Age=" + o.guestMs / 1000 + "; HttpOnly"
+                + (o.insecureCookies ? "" : "; Secure") + "; SameSite=Strict";
         sendJson(ctx, req, HttpResponseStatus.OK, toJson(g, 1, origin(req)), cookie);
     }
 
-    /** Games with a guest at seat 1 that may still hold a process (capLock). */
+    private static boolean isGuest(final Principal who) {
+        return who != null && who.kind() == Kind.GUEST;
+    }
+
+    /** Games with a guest at seat 1 that may still hold a process (capLock): not the crashed and paused, as in {@link #live()}. */
     private int guestGames() {
         int n = 0;
         for (final PvpGame p : pvp.values()) {
-            final Principal j = p.joiner;
-            final GameHost.Game g = j != null && j.kind() == Kind.GUEST ? host.status(p.id) : null;
-            if (g != null && g.status() != GameHost.Status.CRASHED) {
+            final GameHost.Game g = isGuest(p.joiner) ? host.status(p.id) : null;
+            if (g != null && g.status() != GameHost.Status.CRASHED && g.status() != GameHost.Status.PAUSED) {
                 n++;
             }
         }

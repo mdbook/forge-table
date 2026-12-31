@@ -104,6 +104,8 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
     private static final class Seat {
         final int index;
         volatile Consumer<String> sink;
+        /** Closes {@link #sink}'s socket when the seat is opened somewhere else (clientLock). */
+        Runnable replaced;
         JsonObject clientInfo;
         volatile TableSession table;
         /** pvp: the name the router stamped into this seat's hello (null until it has connected once). */
@@ -116,6 +118,8 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
         volatile boolean wantsRematch;
         /** pvp, after a game: this seat pressed Leave, so there is no rematch unless it asks for one after all. */
         volatile boolean left;
+        /** pvp: the phase stops this seat last played with, on {its own, the other seat's} turns, for the rematch. */
+        final boolean[][] stops = new boolean[2][];
 
         Seat(final int index) {
             this.index = index;
@@ -343,12 +347,14 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
     // ---------------------------------------------------------------- connection
 
     /**
-     * A client sent a hello carrying this process's token. Called on the network thread.
+     * A client sent a hello carrying this process's token. Called on the network thread. A seat is played in one place:
+     * the newest hello takes it, and a socket that still held it is told so with its {@code replaced}.
      *
+     * @param replaced closes the new client's socket, telling its page that the game was opened somewhere else
      * @return false (close the socket) when a pvp hello names no seat: only the router, which knows the token,
      *         stamps one, so that is never a real browser.
      */
-    public boolean onHello(final Consumer<String> newSink, final JsonObject hello) {
+    public boolean onHello(final Consumer<String> newSink, final Runnable replaced, final JsonObject hello) {
         final Seat s = seatOf(hello);
         if (s == null) {
             BridgeLog.warn("Refused a hello without a seat");
@@ -356,8 +362,11 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
         }
         final JsonObject client = hello.has("client") ? hello.getAsJsonObject("client") : new JsonObject();
         final TableSession t;
+        final Runnable oldReplaced;
         synchronized (clientLock) {
             final Consumer<String> old = s.sink;
+            oldReplaced = old == null ? null : s.replaced;
+            sinkSeats.remove(old);
             final TableSession cur = s.table;
             if (old != null && cur != null) {
                 cur.detach(old);
@@ -370,9 +379,13 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
                 s.since = System.currentTimeMillis();
             }
             s.sink = newSink;
+            s.replaced = replaced;
             s.clientInfo = client;
             sinkSeats.put(newSink, s);
             t = cur;
+        }
+        if (oldReplaced != null) {
+            oldReplaced.run();
         }
         final JsonObject welcome = new JsonObject();
         welcome.addProperty("t", "welcome");
@@ -681,8 +694,6 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
         final RegisteredPlayer human = registered(format, mine);
         human.setPlayer(GamePlayerUtil.getGuiPlayer());
         final RegisteredPlayer opp = registered(format, theirs);
-        // A board fixture replaces the opening hands, as puzzles do: no mulligan, state applied at turn 1.
-        final Map<RegisteredPlayer, Integer> handSizes = stateLines != null ? withoutOpeningHands(List.of(human, opp)) : null;
         // Constructing the lobby player loads the Neural model when that profile is chosen (bridge-svc).
         opp.setPlayer(GamePlayerUtil.createAiPlayer(theirs.getName(), ai));
 
@@ -718,7 +729,7 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
         }
         final HostedMatch hm = new HostedMatch();
         if (stateLines != null) {
-            hm.setStartGameHook(() -> applyBoard(hm.getGame(), stateLines, handSizes));
+            startFromBoard(hm, stateLines, List.of(human, opp), t);
         }
         t.setOnMatchEnded(() -> {
             if (me.table == t) {
@@ -744,6 +755,27 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
             res.addProperty("format", format);
         }
         return res;
+    }
+
+    /**
+     * Makes {@code hm}'s next game, and only that one, start from a board: it replaces the opening hands, as puzzles do,
+     * so {@code tables} answer play-or-draw and the empty hand themselves. A Rematch reuses the match, its hook and its
+     * {@code players} ({@code HostedMatch.restartMatch}), so all of it is taken back once the board is on.
+     */
+    private static void startFromBoard(final HostedMatch hm, final List<String> stateLines, final List<RegisteredPlayer> players,
+            final TableSession... tables) {
+        final Map<RegisteredPlayer, Integer> handSizes = withoutOpeningHands(players);
+        for (final TableSession t : tables) {
+            t.setBoardPending(true);
+        }
+        hm.setStartGameHook(() -> {
+            hm.setStartGameHook(null);
+            handSizes.forEach(RegisteredPlayer::setStartingHand);
+            for (final TableSession t : tables) {
+                t.setBoardPending(false);
+            }
+            applyBoard(hm.getGame(), stateLines, handSizes);
+        });
     }
 
     /**
@@ -1285,6 +1317,7 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
                 t.pacer().setSpeed(options.speed);
             }
             t.setPresence(() -> presence(s, false));
+            t.setKeptStops(s.stops);
             players[s.index] = rp;
             tables[s.index] = t;
             guis.put(rp, t.gui());
@@ -1302,9 +1335,7 @@ public final class BridgeApp implements BridgeGuiBase.DialogRouter {
         rules.setWarnAboutAICards(false);
         final HostedMatch hm = new HostedMatch();
         if (stateLines != null) {
-            // The board replaces the opening hands.
-            final Map<RegisteredPlayer, Integer> handSizes = withoutOpeningHands(List.of(players));
-            hm.setStartGameHook(() -> applyBoard(hm.getGame(), stateLines, handSizes));
+            startFromBoard(hm, stateLines, List.of(players), tables);
         }
         if (checkpointer != null) {
             final JsonObject settings = new JsonObject();

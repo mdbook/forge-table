@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CardId, GameModel, PlayerId } from '@forge-table/protocol';
 import { STACK_CASCADE, cardWidth, stackLevel } from '../layout/geometry';
+import type { ConnectionStatus, Refusal } from '../net/source';
+import { guestTable } from '../net/token';
 import { runtime } from '../runtime';
 import { PHASE_LABEL, opponentOf } from '../store/model';
 import { useUi } from '../store/uiStore';
@@ -220,11 +222,11 @@ export function StackList() {
   );
 }
 
-/** The countdown banner's text, or null when no restart is coming. */
+/** The countdown banner's text (the router's own words, with the seconds counting), or null when no restart is coming. */
 export function restartText(restartAt: number | null, now: number): string | null {
   if (restartAt === null) return null;
   const s = Math.max(0, Math.ceil((restartAt - now) / 1000));
-  return s > 0 ? `Server restarting in ${s} s; your game will end.` : 'Server restarting now; your game is ending.';
+  return `Server restarting ${s > 0 ? `in ${s} s` : 'now'}. Your game is saved and picks up after the update (a game with a guest ends).`;
 }
 
 /** The router's "update now" warning: a banner counting down to the restart. */
@@ -277,8 +279,64 @@ export function Flash() {
   return <div key={flash} className="flash" />;
 }
 
+/** What a panel over the table offers: load the page again (which takes the game back, or asks to sign in), or the lobby. */
+export type ConnectionView = { line: string } | { title: string; text: string; reload?: string; lobby?: boolean };
+
+/**
+ * What to say while the table isn't connected: a line at the bottom edge while it sorts itself out, a panel when the
+ * player has to do something. Null when all is well.
+ */
+export function connectionView(status: ConnectionStatus, refusal: Refusal | null, guest: boolean): ConnectionView | null {
+  switch (status) {
+    case 'open':
+    case 'replay':
+      return null;
+    case 'connecting':
+      return { line: 'Connecting to the server…' };
+    case 'unauthorized':
+      return { line: 'Not connected: this page’s link no longer works. Open Forge Table from the link the server printed.' };
+    case 'replaced':
+      return { title: 'Open somewhere else', text: 'This game was opened in another tab or on another device, and goes on there.', reload: 'Play here' };
+    case 'refused':
+      if (refusal?.status === 401) return { title: 'You’re signed out', text: 'Sign in again to go back to your game.', reload: 'Sign in' };
+      if (refusal?.status === 503) {
+        // Paused, or still starting: the page connects by itself once the game runs. The server's words name the lobby.
+        const text = guest ? 'It was saved, or it is still starting. This page goes on by itself once it runs again.' : refusal.text;
+        return { title: 'This game isn’t running', text, lobby: !guest };
+      }
+      return { title: refusal?.status === 403 ? 'This table is closed' : 'This game is over', text: refusal?.text ?? '', lobby: !guest };
+    default:
+      return { line: 'Disconnected, retrying…' };
+  }
+}
+
 export function ConnectionBadge() {
   const status = useUi((s) => s.status);
-  if (status === 'open' || status === 'replay') return null;
-  return <div className="conn">{status === 'connecting' ? 'Connecting to the server…' : 'Disconnected, retrying…'}</div>;
+  const refusal = useUi((s) => s.refusal);
+  const gameOver = useUi((s) => !!s.gameOver);
+  const v = connectionView(status, refusal, guestTable());
+  if (!v) return null;
+  if ('line' in v) return <div className="conn">{v.line}</div>;
+  // The result stays readable: a finished game's table closing is no news.
+  if (gameOver && status === 'refused') return <div className="conn">{v.title}</div>;
+  return (
+    <div className="scrim conn-scrim" data-testid="conn-panel">
+      <div className="overlay" role="alertdialog" aria-label={v.title}>
+        <h2>{v.title}</h2>
+        <div className="msg">{v.text}</div>
+        <div className="row">
+          {v.lobby && (
+            <a className="btn primary" style={{ minHeight: 56 }} href="/" data-testid="conn-lobby">
+              Lobby
+            </a>
+          )}
+          {v.reload && (
+            <button className="btn primary" style={{ minHeight: 56 }} data-testid="conn-reload" onClick={() => window.location.reload()}>
+              {v.reload}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

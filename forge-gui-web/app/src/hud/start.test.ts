@@ -315,6 +315,12 @@ describe('import preview', () => {
     expect(applyFix('1 Opt', 'nope', 'X')).toBe('1 Opt');
   });
 
+  it('finds the line however the server tidied it before reporting it', () => {
+    expect(applyFix('1 Urza\u2019s Towr\n20 Island', "1 Urza's Towr", "Urza's Tower")).toBe("1 Urza's Tower\n20 Island");
+    expect(applyFix('2 Fire/Icee', '2 Fire // Icee', 'Fire // Ice')).toBe('2 Fire // Ice');
+    expect(applyFix('* 4 Lighting Bolt', '4 Lighting Bolt', 'Lightning Bolt')).toBe('* 4 Lightning Bolt');
+  });
+
   it('names the count on the import button once checked', () => {
     expect(importLabel(null)).toBe('Import');
     expect(importLabel({ recognized: 0 })).toBe('Import');

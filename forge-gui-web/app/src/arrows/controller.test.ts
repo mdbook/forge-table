@@ -126,6 +126,23 @@ describe('aim controller: attacking and targeting', () => {
     expect(sent).toEqual([{ kind: 'attack', attacker: 'b1', defender: 'p1' }]);
   });
 
+  it('an attacker pressed, slipped and let go on itself is one click', () => {
+    const { aim, sent, state } = setup({ kind: 'declareAttackers', selectable: ['b1'], defenders: ['p1'] });
+    state.under = 'b1';
+    aim.cardDown('b1', 100, 800);
+    aim.move(112, 800);
+    // The sprite's own tap comes first and is swallowed.
+    expect(aim.tap('b1')).toBe(true);
+    aim.release(112, 800);
+    expect(sent).toEqual([{ kind: 'card', card: 'b1' }]);
+    // With the input dead nothing goes out.
+    aim.cardDown('b1', 100, 800);
+    aim.move(112, 800);
+    state.live = false;
+    aim.release(112, 800);
+    expect(sent).toHaveLength(1);
+  });
+
   it('chooseTargets: a yellow pending arrow from the source follows the cursor, others dim', () => {
     const { aim } = setup({ kind: 'chooseTargets', card: 'b1', selectable: ['a1'] });
     expect(aim.frame().arrows.some((a) => a.pending)).toBe(false);

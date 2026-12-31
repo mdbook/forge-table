@@ -21,6 +21,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import com.google.gson.JsonObject;
@@ -83,6 +84,31 @@ public class AutoPassTest {
         try (Game g = new Game("autopass-filter-tapped.txt", true)) {
             g.awaitPriority();
             assertEquals(g.turnPlayer(), g.viewer, "auto-skip stopped with no way to make {R}");
+            assertEquals(g.phase(), "MAIN1");
+        }
+    }
+
+    @DataProvider
+    public Object[][] manaMakers() {
+        return new Object[][] {{"autopass-signet.txt", "Recoil"}, {"autopass-coffers.txt", "Annihilate"}};
+    }
+
+    /** A Signet (one mana in, two out) or Cabal Coffers makes the mana a spell is short of, so it is playable. */
+    @Test(dataProvider = "manaMakers")
+    public void aSourceThatMakesMoreThanItCostsMakesASpellPlayable(final String state, final String spell) throws Exception {
+        try (Game g = new Game(state, true)) {
+            g.awaitPriority();
+            assertNotEquals(g.turnPlayer(), g.viewer, "auto-skip passed with " + spell + " castable");
+            assertTrue(g.weak().has(g.cardNamed(spell)), spell + " not playable: " + g.prompt);
+        }
+    }
+
+    /** Three Swamps and Cabal Coffers make four mana: a five-mana spell stays out of reach, and auto-skip passes. */
+    @Test
+    public void aSourceThatMakesTooLittleChangesNothing() throws Exception {
+        try (Game g = new Game("autopass-coffers-short.txt", true)) {
+            g.awaitPriority();
+            assertEquals(g.turnPlayer(), g.viewer, "auto-skip stopped with four mana for Annihilate");
             assertEquals(g.phase(), "MAIN1");
         }
     }
@@ -283,6 +309,7 @@ public class AutoPassTest {
                 assertTrue(w.get("match").getAsBoolean());
                 assertEquals(w.get("ai").getAsString(), "Default");
             } finally {
+                g.over = true;                          // the second hello took the seat and closed g's own socket
                 again.abort();
             }
         }
@@ -542,7 +569,7 @@ public class AutoPassTest {
                     final String kind = m.get("kind").getAsString();
                     dealt |= "priority".equals(kind);
                     if (autoKeep && !dealt && "prompt".equals(m.get("t").getAsString()) && ("mulligan".equals(kind) || "confirm".equals(kind))) {
-                        // Before turn 1 the fixtures still go through play-or-draw and an empty keep.
+                        // Before turn 1 a game without a board fixture asks play-or-draw and the keep.
                         final JsonObject ok = new JsonObject();
                         ok.addProperty("t", "act");
                         ok.addProperty("kind", "ok");

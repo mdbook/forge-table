@@ -262,13 +262,22 @@ export function LaneBoard({
   );
 }
 
-/** An overlay's own keys on the window (repeats and typing in a field ignored). */
+/**
+ * Enter on a focused answer, or on a button in the frame's foot, is that button's own press and never the default. Other
+ * buttons (a card tile, a split's +) don't count: a click leaves them focused, and Enter then confirms the pick.
+ */
+export function pressesButton(e: globalThis.KeyboardEvent): boolean {
+  return e.key === 'Enter' && !!(e.target as HTMLElement | null)?.closest?.('.answer, .pf-foot .btn');
+}
+
+/** An overlay's own keys on the window (repeats, typing in a field and a focused button's Enter ignored). */
 export function useHotkeys(handler: (e: globalThis.KeyboardEvent) => void, deps: unknown[]): void {
   useEffect(() => {
     const on = (e: globalThis.KeyboardEvent) => {
       if (e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && t.tagName === 'INPUT') return;
+      if (pressesButton(e)) return;
       handler(e);
     };
     window.addEventListener('keydown', on);

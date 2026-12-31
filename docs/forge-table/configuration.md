@@ -44,7 +44,7 @@ These apply with `--router` as the first argument. Defaults are what you get wit
 | `--bind ADDR` | `FT_BIND` | `127.0.0.1` | The address to listen on. A wildcard (`0.0.0.0`, `::`) is always refused. Without sign-in (`--auth header`, `users` or `oidc`) only loopback is allowed; with it, loopback or one private address (RFC 1918, or IPv6 unique-local such as a Docker network). Public addresses are refused. |
 | `--port N` | `FT_PORT` | `0`, an ephemeral port | The port for the lobby, the API and every game. The `FORGE_TABLE_READY` line says which port was picked. |
 | `--admin-port N` | `FT_ADMIN_PORT` | none | Also listen on `127.0.0.1:N` for `GET /healthz` and `POST /admin/drain` only. Use it when `--bind` isn't loopback, so local scripts can still reach those. |
-| `--public-url URL` | `FT_PUBLIC_URL` | none | `http(s)://host[:port]` and nothing after it. Used for absolute links (invite links, link-preview tags) when a request's `Host` header is missing or unusable; normally the `Host` header is used. Required by `--auth oidc`, which builds the redirect URI from it. |
+| `--public-url URL` | `FT_PUBLIC_URL` | none | `http(s)://host[:port]` and nothing after it. Used for absolute links (invite links, link-preview tags) when a request's `Host` header names this host, or is missing or unusable; any other `Host` is used as `https://` (`http://` for localhost, and with `--insecure-cookies`). Required by `--auth oidc`, which builds the redirect URI from it. |
 
 ### Who is asking
 
@@ -70,7 +70,7 @@ them in use.
 |---|---|---|---|
 | `--session-idle-days N` | `FT_SESSION_IDLE_DAYS` | `14` | A sign-in ends after this many days unused. |
 | `--session-max-days N` | `FT_SESSION_MAX_DAYS` | `30` | A sign-in ends after this many days, used or not. |
-| `--insecure-cookies` | `FT_INSECURE_COOKIES` | off | Send the session cookie without `Secure`, for plain http on a LAN. The log warns while it's on. Never on anything that faces the internet. |
+| `--insecure-cookies` | `FT_INSECURE_COOKIES` | off | Send the session and guest cookies without `Secure` and make invite links `http://`, for plain http on a LAN. The log warns while it's on. Never on anything that faces the internet. |
 | `--oidc-issuer URL` | `FT_OIDC_ISSUER` | none, required by `oidc` | The provider, exactly as its `/.well-known/openid-configuration` names it. `https` only. |
 | `--oidc-client-id ID` | `FT_OIDC_CLIENT_ID` | none, required by `oidc` | This app's client id at the provider. |
 | `--oidc-client-secret-file PATH` | `FT_OIDC_CLIENT_SECRET_FILE` | none, a public client | A file holding the client secret. Leave it out for a public client, which then relies on PKCE alone. |
@@ -151,11 +151,11 @@ Some limits have no setting. They live in `Router.Options` and `ChildProcessHost
 | An idle HTTP connection is closed after | 150 s (WebSockets are exempt) |
 | "Update now" warns open games for | 60 s |
 | A two-player invite link works for | 15 min |
-| A two-player game nobody joined is ended after | 30 min |
+| A two-player game nobody joined is ended after | 30 min, or when its last link expires if that's later |
 | Invite links one person may make | 10 per 10 min |
 | A guest's access lasts | 4 h |
 | Guest joins per client address | 5 per 10 min |
-| Games with a guest at once | 2 |
+| Games with a guest at once | 2 (paused ones don't count) |
 | A user counts as "online" for | 1 min after their last request, or while they're at a table |
 | Ended games' folders are kept | 24 h, at most 20 |
 | Upload consent markers are pruned after | 7 days |

@@ -1,7 +1,11 @@
 package forge.bridge;
 
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import org.testng.annotations.DataProvider;
@@ -91,6 +95,75 @@ public class ConcedeTest {
                 throw e;
             }
         }
+    }
+
+    @DataProvider
+    public Object[][] questions() {
+        return new Object[][] {
+            // Two ways to cast it: asked on bridge-ui, the thread a concede needs.
+            {"Fireblast", "ability"},
+            // Scry: asked on the game thread, which has to end the game.
+            {"Preordain", "arrange"},
+        };
+    }
+
+    /** Two people: conceding ends the game for both at once, also while the other player leaves a question open. */
+    @Test(dataProvider = "questions")
+    public void concedeEndsTheGameWhileTheOtherPlayerIsAsked(final String spell, final String ask) throws Exception {
+        final Path save = Files.createTempDirectory("ft-pvp-asked").resolve("checkpoint.json");
+        final JsonObject c = new JsonObject();
+        c.addProperty("v", 1);
+        c.addProperty("pvp", true);
+        c.addProperty("turn", 3);
+        c.addProperty("phase", "MAIN1");
+        final JsonArray names = new JsonArray();
+        names.add("alice");
+        names.add("bob");
+        c.add("names", names);
+        c.addProperty("state", String.join("\n", "turn=3", "activeplayer=p0", "activephase=MAIN1", "p0life=20", "p1life=20",
+                "p0hand=" + spell, "p0battlefield=Mountain;Mountain;Island", "p1battlefield=Island",
+                "p0library=Mountain;Island;Mountain;Island;Mountain;Island", "p1library=Island;Island;Island;Island;Island;Island"));
+        Files.writeString(save, c.toString(), StandardCharsets.UTF_8);
+        Files.copy(TableTestEnv.decksDir().toPath().resolve("mono-red-madness.dck"), Checkpointer.deckFile(save, 0));
+        Files.copy(TableTestEnv.decksDir().toPath().resolve("mono-blue-faeries.dck"), Checkpointer.deckFile(save, 1));
+        final BridgeApp.Options o = TableTestEnv.options();
+        o.checkpoint = save.toString();
+        o.resume = true;
+        o.pvp = true;
+        o.oppDeck = null;
+        final Main.Running r = Main.boot(o);
+        try (PvpClient a = PvpClient.connect(r, 0, "alice"); PvpClient b = PvpClient.connect(r, 1, "bob")) {
+            a.passive = false;
+            final JsonObject p = a.await(0, m -> PvpClient.is(m, "prompt", "priority"), 90);
+            final String card = "c" + r.app.match().getGame().getRegisteredPlayers().get(0)
+                    .getCardsIn(forge.game.zone.ZoneType.Hand).get(0).getId();
+            // Alice clicks the spell, then pays and passes priority until its question comes (bob passes by himself).
+            a.onText(text -> {
+                final JsonObject m = com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+                if ((PvpClient.is(m, "prompt", "payMana") || PvpClient.is(m, "promptUpdate", "payMana") || PvpClient.is(m, "prompt", "priority"))
+                        && m.getAsJsonObject("ok").get("enabled").getAsBoolean()) {
+                    a.send(press("ok", m));
+                }
+            });
+            final JsonObject click = press("card", p);
+            click.addProperty("card", card);
+            a.send(click);
+            a.await(0, m -> PvpClient.is(m, "ask", ask), 30);
+            b.act("concede");
+            // Alice never answers.
+            assertFalse(b.await(0, m -> PvpClient.is(m, "gameOver", null), 20).get("won").getAsBoolean());
+            assertTrue(a.await(0, m -> PvpClient.is(m, "gameOver", null), 20).get("won").getAsBoolean());
+        } finally {
+            r.stop();
+        }
+    }
+
+    private static JsonObject press(final String kind, final JsonObject prompt) {
+        final JsonObject a = new JsonObject();
+        a.addProperty("t", "act");
+        a.addProperty("kind", kind);
+        a.addProperty("pid", prompt.get("pid").getAsLong());
+        return a;
     }
 
     private static JsonObject answer(final JsonObject ask) {

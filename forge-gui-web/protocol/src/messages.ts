@@ -568,7 +568,7 @@ export type NoticeMsg =
   | { t: 'notice'; kind: 'alert' }
   | { t: 'notice'; kind: 'clipboard'; text?: string }
   | { t: 'notice'; kind: 'openUrl'; url?: string }
-  /** From the multi-game router: the server restarts (and this game ends) in `seconds`. */
+  /** From the multi-game router: the server restarts in `seconds` (this game is saved, or ends if a guest is in it). */
   | { t: 'notice'; kind: 'restart'; seconds: number; message?: string }
   | { t: 'notice'; kind: string & {}; [field: string]: unknown };
 

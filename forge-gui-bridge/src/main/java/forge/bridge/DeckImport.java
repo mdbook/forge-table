@@ -35,6 +35,12 @@ import forge.item.PaperCard;
 final class DeckImport {
     /** "4 Lightning Bolt (M10) 146", "4 Lightning Bolt [M10] 146 *F*": retried without the printing hint. */
     private static final Pattern PRINTING_HINT = Pattern.compile("^(\\s*\\d+\\s*x?\\s+.+?)\\s+[\\[(][A-Za-z0-9_]{2,7}[\\])].*$");
+    /** Lines that name no card and are no loss: a .dck file's headers and settings, Arena's "About" and "Name …", rules. */
+    private static final Pattern NOT_A_CARD = Pattern.compile("\\[[^\\]]*\\]|[\\w -]+=.*|(?i:about|name .*)|[^\\p{L}]*");
+    /** What a router game (--names-only) refuses in a deck's name, and {@code getBestFileName} leaves in. */
+    private static final Pattern NOT_IN_A_NAME = Pattern.compile("[\\\\\\p{Cntrl}]");
+    /** Below the 200 characters such a game allows, with room for " (2)". */
+    private static final int MAX_NAME = 190;
     private static final int MAX_TEXT = 200_000;
     /** Unknown lines that get a "did you mean" (each one scans every card name). */
     private static final int MAX_FIXES = 10;
@@ -60,7 +66,7 @@ final class DeckImport {
             }
             if (t.getType() == TokenType.DECK_SECTION_NAME) {
                 section = DeckSection.valueOf(t.getText());
-            } else if (t.getType() == TokenType.UNKNOWN_CARD) {
+            } else if (t.getType() == TokenType.UNKNOWN_CARD || t.getType() == TokenType.UNKNOWN_TEXT) {
                 final String plain = PRINTING_HINT.matcher(lines[i]).replaceFirst("$1");
                 if (!plain.equals(lines[i])) {
                     final Token retry = recognizer.recognizeLine(plain, section);
@@ -75,7 +81,8 @@ final class DeckImport {
         final List<String> warnings = new ArrayList<>();
         for (final Token t : recognizer.parseCardList(lines)) {
             final TokenType type = t.getType();
-            if (type == TokenType.UNKNOWN_CARD || type == TokenType.UNSUPPORTED_CARD) {
+            if (type == TokenType.UNKNOWN_CARD || type == TokenType.UNSUPPORTED_CARD
+                    || type == TokenType.UNKNOWN_TEXT && !NOT_A_CARD.matcher(t.getText().trim()).matches()) {
                 unknown.add(t.getText());
             } else if (type == TokenType.UNSUPPORTED_DECK_SECTION || type == TokenType.WARNING_MESSAGE) {
                 warnings.add(t.getText());
@@ -117,9 +124,8 @@ final class DeckImport {
         }
         final Result r = url != null ? fromUrl(url) : parse(text, "Imported deck");
         final Deck deck = r.deck();
-        if (name != null) {
-            deck.setName(name.trim());
-        }
+        final String kept = NOT_IN_A_NAME.matcher(name != null ? name : deck.getName()).replaceAll("").trim();
+        deck.setName(kept.length() > MAX_NAME ? kept.substring(0, MAX_NAME).trim() : kept);
         final int main = deck.getMain().countAll();
         final int side = deck.has(DeckSection.Sideboard) ? deck.get(DeckSection.Sideboard).countAll() : 0;
         final int commander = deck.has(DeckSection.Commander) ? deck.get(DeckSection.Commander).countAll() : 0;

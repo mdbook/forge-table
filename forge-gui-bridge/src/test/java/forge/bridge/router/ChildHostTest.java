@@ -74,8 +74,13 @@ public class ChildHostTest {
     }
 
     private ChildProcessHost host(final String name, final String script, final long graceMs, final int keepEnded) throws Exception {
-        final ChildProcessHost.Config cfg = new ChildProcessHost.Config();
+        final ChildProcessHost.Config cfg = config(name, script, graceMs);
         cfg.keepEnded = keepEnded;
+        return new ChildProcessHost(cfg);
+    }
+
+    private static ChildProcessHost.Config config(final String name, final String script, final long graceMs) throws Exception {
+        final ChildProcessHost.Config cfg = new ChildProcessHost.Config();
         cfg.java = "/bin/sh";
         cfg.jvmArgs = List.of("-c", script);
         cfg.classpath = "unused";
@@ -84,7 +89,7 @@ public class ChildHostTest {
         cfg.graceMs = graceMs;
         cfg.tickMs = 100;
         cfg.silentMs = 1_000;
-        return new ChildProcessHost(cfg);
+        return cfg;
     }
 
     private void start(final ChildProcessHost h, final int maxMatches, final int maxPerUser) throws Exception {
@@ -661,9 +666,61 @@ public class ChildHostTest {
         waitFor(() -> !list("alice").contains(id), 15, "finished game not reaped once its sockets were gone");
     }
 
+    /** Two dead sockets (a phone that lost its network twice) make room for the phone's next one; two that answer don't. */
+    @Test
+    public void deadSocketsMakeRoomForANewOne() throws Exception {
+        final String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final ChildProcessHost.Config cfg = config("dead-sockets", "exec '" + java + "' -cp '" + System.getProperty("java.class.path") + "' '" + FakeChild.class.getName() + "'", 60_000);
+        cfg.silentMs = 60_000; // as in production: the reaper is no help for a minute
+        start(new ChildProcessHost(cfg), 10, 3);
+        final String id = JsonParser.parseString(create("alice").body()).getAsJsonObject().get("id").getAsString();
+        waitFor(() -> list("alice").contains("\"playing\""), 30, "the stand-in never started");
+        final URI ws = URI.create("ws://127.0.0.1:" + router.port() + "/m/" + id + "/ws");
+        try (Socket first = deadSocket(id); Socket second = deadSocket(id)) {
+            final WebSocket third = http.newWebSocketBuilder().header("X-authentik-username", "alice").buildAsync(ws, new WebSocket.Listener() { })
+                    .get(15, TimeUnit.SECONDS);
+            final WebSocket fourth = http.newWebSocketBuilder().header("X-authentik-username", "alice").buildAsync(ws, new WebSocket.Listener() { })
+                    .get(15, TimeUnit.SECONDS);
+            final java.util.concurrent.ExecutionException full = org.testng.Assert.expectThrows(java.util.concurrent.ExecutionException.class,
+                    () -> http.newWebSocketBuilder().header("X-authentik-username", "alice").buildAsync(ws, new WebSocket.Listener() { }).get(15, TimeUnit.SECONDS));
+            assertEquals(((java.net.http.WebSocketHandshakeException) full.getCause()).getResponse().statusCode(), 429, "two that answer keep their places");
+            third.abort();
+            fourth.abort();
+        }
+    }
+
+    /** An open game socket that will never answer a ping or say goodbye. */
+    private Socket deadSocket(final String id) throws Exception {
+        final Socket s = new Socket("127.0.0.1", router.port());
+        s.setSoTimeout(15_000);
+        s.getOutputStream().write(("GET /m/" + id + "/ws HTTP/1.1\r\nHost: 127.0.0.1\r\nX-authentik-username: alice\r\nUpgrade: websocket\r\n"
+                + "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" // gitleaks:allow
+                + "Sec-WebSocket-Version: 13\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        final String status = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+        assertTrue(status.contains(" 101 "), status);
+        return s;
+    }
+
+    /** A game that ended since the last poll has its result recorded when the router stops. */
+    @Test
+    public void aResultFromJustBeforeAStopIsRecorded() throws Exception {
+        final String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final ChildProcessHost.Config cfg = config("last-result", "exec '" + java + "' -Dfake.results=true -cp '" + System.getProperty("java.class.path") + "' '" + FakeChild.class.getName() + "'", 60_000);
+        cfg.tickMs = 60_000; // no poll before the stop
+        final ChildProcessHost h = new ChildProcessHost(cfg);
+        final List<GameHost.Finished> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        h.onFinished(got::add);
+        final String id = h.create("alice", null, null, null).id();
+        waitFor(() -> h.status(id).status() == GameHost.Status.READY, 30, "the stand-in never started");
+        assertEquals(got.size(), 0);
+        h.close();
+        assertEquals(got.size(), 1, "the finished game's result");
+        assertEquals(got.get(0).game(), id);
+    }
+
     /**
      * A stand-in game: says it's ready, plays until the router's socket arrives, then reports its match over; it never
-     * says a word on that socket.
+     * says a word on that socket. With -Dfake.results=true its /status has one finished game.
      */
     public static final class FakeChild {
         private static volatile boolean joined;
@@ -715,7 +772,9 @@ public class ChildHostTest {
                         // hold it open
                     }
                 } else {
-                    final byte[] body = ("{\"state\":\"" + (joined ? "over" : "playing") + "\"}").getBytes(StandardCharsets.US_ASCII);
+                    final byte[] body = ("{\"state\":\"" + (joined ? "over" : "playing") + "\""
+                            + (Boolean.getBoolean("fake.results") ? ",\"results\":[{\"g\":1,\"seats\":[{\"deck\":\"A\",\"r\":\"won\"},{\"deck\":\"B\",\"r\":\"lost\"}]}]" : "")
+                            + "}").getBytes(StandardCharsets.US_ASCII);
                     out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n")
                             .getBytes(StandardCharsets.US_ASCII));
                     out.write(body);

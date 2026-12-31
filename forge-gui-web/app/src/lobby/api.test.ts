@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canOpen, GuestApi, LobbyApi, LobbyError, openCount, openingStep, TOKEN_HEADER, type MatchInfo, type MatchList } from './api';
+import { canOpen, errorAfterPoll, GuestApi, LobbyApi, LobbyError, openCount, openingStep, TOKEN_HEADER, type MatchInfo, type MatchList } from './api';
 
 interface Call {
   url: string;
@@ -65,6 +65,21 @@ describe('LobbyApi', () => {
     expect((e403 as LobbyError).message).toMatch(/access/);
     const down = await new LobbyApi(null, () => Promise.reject(new TypeError('fetch failed'))).list().catch((e: unknown) => e);
     expect((down as LobbyError).status).toBe(0);
+  });
+
+  it('never shows a proxy’s error page as the message', async () => {
+    const html = await new LobbyApi(null, fakeFetch(502, '<html><head><title>502 Bad Gateway</title></head></html>')).list().catch((e: unknown) => e);
+    expect((html as LobbyError).message).toBe('The server answered 502.');
+    const plain = await new LobbyApi(null, fakeFetch(413, 'too large')).list().catch((e: unknown) => e);
+    expect((plain as LobbyError).message).toBe('too large');
+  });
+
+  it('takes a failed poll’s error away once a poll works, and leaves the answer to something I did', () => {
+    expect(errorAfterPoll('The server answered 502.', 'The server answered 502.')).toBeNull();
+    expect(errorAfterPoll('Can’t reach the Forge Table server.', null)).toBeNull();
+    expect(errorAfterPoll('Unknown deck.', null)).toBe('Unknown deck.');
+    expect(errorAfterPoll('Unknown deck.', 'The server answered 502.')).toBe('Unknown deck.');
+    expect(errorAfterPoll(null, null)).toBeNull();
   });
 
   it('toggles upload with a PUT', async () => {
@@ -212,5 +227,13 @@ describe('guest calls', () => {
     await expect(new GuestApi(fakeFetch(503, 'starting', calls)).tableUp('ab12')).resolves.toBe(false);
     expect(calls[0]!.init?.method).toBe('HEAD');
     await expect(new GuestApi(fakeFetch(200, '')).tableUp('ab12')).resolves.toBe(true);
+  });
+
+  it('knows a seat that is gone from a table that is still starting', async () => {
+    const calls: Call[] = [];
+    await expect(new GuestApi(fakeFetch(403, '', calls)).seatGone('ab12')).resolves.toBe(true);
+    expect(`${calls[0]!.init?.method} ${calls[0]!.url}`).toBe('HEAD /g/ab12/');
+    for (const status of [200, 503]) await expect(new GuestApi(fakeFetch(status, '')).seatGone('ab12')).resolves.toBe(false);
+    await expect(new GuestApi(() => Promise.reject(new TypeError('offline'))).seatGone('ab12')).resolves.toBe(false);
   });
 });

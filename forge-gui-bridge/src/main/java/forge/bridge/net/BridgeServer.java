@@ -62,6 +62,8 @@ import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 public final class BridgeServer {
 
     static final int MAX_FRAME = 16 * 1024 * 1024;
+    /** Close code: the game was opened somewhere else, which took the seat. The client doesn't reconnect by itself. */
+    static final int REPLACED = 4002;
     /** How long an image request waits on a download before answering 503 + Retry-After. */
     static final int IMAGE_HOLD_SECONDS = 15;
     /** The artist of an art crop (/img/crop/…), percent-encoded UTF-8. */
@@ -198,7 +200,9 @@ public final class BridgeServer {
                     }
                 };
                 sink = newSink;
-                if (!app.onHello(newSink, msg)) {
+                final Runnable replaced = () -> ch.writeAndFlush(new CloseWebSocketFrame(REPLACED, "opened somewhere else"))
+                        .addListener(ChannelFutureListener.CLOSE);
+                if (!app.onHello(newSink, replaced, msg)) {
                     sink = null;
                     ctx.writeAndFlush(new CloseWebSocketFrame(4001, "unauthorized")).addListener(ChannelFutureListener.CLOSE);
                 }

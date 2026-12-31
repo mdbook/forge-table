@@ -171,7 +171,17 @@ export function PromptFrame(p: PromptFrameProps) {
         )}
         <span className="spacer" />
         {secondary.map((b, i) => (
-          <button key={i} className="btn secondary" disabled={b.disabled} data-testid={b.testId} onClick={b.onClick}>
+          <button
+            key={i}
+            className="btn secondary"
+            disabled={b.disabled}
+            data-testid={b.testId}
+            onClick={(e) => {
+              // A pointer's click hands focus back to the frame, so Enter still confirms after Auto or Reset.
+              if (e.detail > 0) ref.current?.focus({ preventScroll: true });
+              b.onClick();
+            }}
+          >
             {b.label}
           </button>
         ))}

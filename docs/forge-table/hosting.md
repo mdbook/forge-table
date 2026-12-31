@@ -128,7 +128,8 @@ A sign-in lasts until it goes unused for 14 days, and 30 days at most (`FT_SESSI
 session id, so a copy of the file can't be used to sign in. Admins get the lobby's Admin section; `--users admin
 <login> on` makes one.
 
-On a LAN without TLS, `FT_INSECURE_COOKIES=true` sends the cookie without `Secure`. Then nothing overwrites the
+On a LAN without TLS, `FT_INSECURE_COOKIES=true` sends the cookies without `Secure` and
+makes invite links `http://`. Then nothing overwrites the
 client-address header either, so the per-address limit can be dodged; the per-login lock still holds. Don't do this
 on anything that faces the internet.
 

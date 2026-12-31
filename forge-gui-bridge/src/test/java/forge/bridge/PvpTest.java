@@ -374,6 +374,36 @@ public class PvpTest {
     }
 
     /**
+     * A seat is played in one place: opened a second time, the first page's socket is closed with its own code and the new
+     * one gets the game; opened there again, it goes back. The opponent never hears that the player left.
+     */
+    @Test
+    public void openingTheGameSomewhereElseClosesTheFirstPage() throws Exception {
+        final Main.Running r = boot(120_000);
+        try (PvpClient a = PvpClient.connect(r, 0, "alice"); PvpClient laptop = PvpClient.connect(r, 1, "bob")) {
+            a.await(0, m -> PvpClient.is(m, "welcome", null), 30);
+            laptop.await(0, m -> PvpClient.is(m, "welcome", null), 30);
+            start(a, laptop);
+            a.await(0, m -> PvpClient.is(m, "pvp", "presence") && m.get("opponentConnected").getAsBoolean(), 30);
+            final int am = a.mark();
+            try (PvpClient phone = PvpClient.connect(r, 1, "bob")) {
+                phone.await(0, m -> PvpClient.is(m, "snapshot", null), 30);
+                waitFor(() -> laptop.closeCode == 4002, 30, "the first page wasn't told");
+                assertEquals(phone.closeCode, -1, "the page that took the game was closed");
+                try (PvpClient back = PvpClient.connect(r, 1, "bob")) {
+                    back.await(0, m -> PvpClient.is(m, "snapshot", null), 30);
+                    waitFor(() -> phone.closeCode == 4002, 30, "the second page wasn't told");
+                    assertTrue(back.rpc("decks.list", null).get("ok").getAsBoolean());
+                    assertFalse(a.anyFrom(am, m -> PvpClient.is(m, "pvp", "presence") && !m.get("opponentConnected").getAsBoolean()),
+                            "the opponent was told the player left");
+                }
+            }
+        } finally {
+            r.stop();
+        }
+    }
+
+    /**
      * Only the router (holding the token) says which seat a socket is: a pvp hello without a seat is refused. The router's
      * concede endpoint needs the token and a POST; it makes that seat concede, and both get the game over. No next game
      * (CONTINUE): a pvp game is a single game.
@@ -462,6 +492,10 @@ public class PvpTest {
                 b.await(0, m -> PvpClient.is(m, "snapshot", null), 60);
                 awaitTurn(r2, 2); // dealt from the save, not a new game at turn 1
                 assertTrue(player(r2, "bob") != null, "bob sits where he sat");
+                for (final PvpClient c : new PvpClient[] {a, b}) {
+                    assertFalse(c.any(m -> PvpClient.is(m, "prompt", "mulligan") || PvpClient.is(m, "prompt", "confirm")),
+                            "asked about an opening hand the save replaces");
+                }
                 a.act("concede");
                 b.await(0, m -> PvpClient.is(m, "gameOver", null), 60);
             }
@@ -563,6 +597,52 @@ public class PvpTest {
         } finally {
             r.stop();
         }
+    }
+
+    /** Both seats' tables are in one process: each keeps the phase stops its own player set, in the rematch too. */
+    @Test
+    public void eachSeatKeepsItsOwnStopsInARematch() throws Exception {
+        final Main.Running r = boot(120_000);
+        try (PvpClient a = PvpClient.connect(r, 0, "alice"); PvpClient b = PvpClient.connect(r, 1, "bob")) {
+            a.await(0, m -> PvpClient.is(m, "welcome", null), 30);
+            b.await(0, m -> PvpClient.is(m, "welcome", null), 30);
+            start(a, b);
+            // On their own turn: alice stops at upkeep, bob doesn't.
+            setUpkeepStop(a, true);
+            setUpkeepStop(b, false);
+            a.act("concede");
+            a.await(0, m -> PvpClient.is(m, "gameOver", null), 60);
+            b.await(0, m -> PvpClient.is(m, "gameOver", null), 60);
+            final int ma = a.mark();
+            final int mb = b.mark();
+            a.send(nextGame("NEW"));
+            b.await(mb, m -> PvpClient.is(m, "pvp", "lobby"), 30);
+            assertTrue(a.rpc("match.start", deck("mono-red-madness")).get("ok").getAsBoolean());
+            assertTrue(b.rpc("match.start", deck(SEAT1_DECK)).get("ok").getAsBoolean());
+            assertTrue(stopsAtUpkeep(a.await(ma, m -> PvpClient.is(m, "snapshot", null), 60)), "alice's upkeep stop is gone");
+            assertFalse(stopsAtUpkeep(b.await(mb, m -> PvpClient.is(m, "snapshot", null), 60)), "bob got alice's upkeep stop");
+            b.act("concede");
+            a.await(ma, m -> PvpClient.is(m, "gameOver", null), 60);
+        } finally {
+            r.stop();
+        }
+    }
+
+    private static void setUpkeepStop(final PvpClient c, final boolean stop) throws Exception {
+        final JsonObject s = new JsonObject();
+        s.addProperty("t", "act");
+        s.addProperty("kind", "phaseStop");
+        s.addProperty("player", c.await(0, m -> PvpClient.is(m, "snapshot", null), 30).get("viewer").getAsString());
+        s.addProperty("phase", "UPKEEP");
+        s.addProperty("stop", stop);
+        final int mark = c.mark();
+        c.send(s);
+        c.await(mark, m -> PvpClient.is(m, "notice", "stops"), 30);
+    }
+
+    /** Whether a seat's snapshot has a stop at its own upkeep. */
+    private static boolean stopsAtUpkeep(final JsonObject snapshot) {
+        return strings(snapshot.getAsJsonObject("stops").get(snapshot.get("viewer").getAsString())).contains("UPKEEP");
     }
 
     private static JsonObject nextGame(final String decision) {

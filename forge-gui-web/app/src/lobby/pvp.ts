@@ -65,15 +65,17 @@ export function inviteState(m: Pick<MatchInfo, 'invite'>, now: number): InviteSt
 }
 
 /**
- * What a pvp game's row shows. `waiting` = nobody has joined (with the link's state), `joined` = "vs {name}".
- * Null for a vs-AI game.
+ * What a pvp game's row shows. `waiting` = nobody has joined (with the link's state), `joined` = "vs {name}",
+ * `crashed` = it died before anyone joined, so nobody can any more. Null for a vs-AI game.
  */
 export type PvpRow =
   | { phase: 'waiting'; invite: InviteState; listed: boolean; invited: string | null }
-  | { phase: 'joined'; vs: string };
+  | { phase: 'joined'; vs: string }
+  | { phase: 'crashed' };
 
 export function pvpRow(m: MatchInfo, now: number): PvpRow | null {
   if (m.mode !== 'pvp') return null;
+  if (m.waiting && m.status === 'crashed') return { phase: 'crashed' };
   if (m.waiting) {
     const invited = m.invited && m.invited.expires > now ? m.invited.name : null;
     return { phase: 'waiting', invite: inviteState(m, now), listed: m.listed !== false, invited };
@@ -100,10 +102,22 @@ export function ageText(created: number, now: number): string {
   return `${Math.floor(min / 60)} h ago`;
 }
 
-/** The End button's wording: a playing pvp game concedes, so it says so and asks first. */
+/**
+ * What the End button asks first, or null when one click ends the game: a playing pvp game concedes, and a paused one is
+ * gone for the other player too.
+ */
 export function endAsk(m: Pick<MatchInfo, 'mode' | 'status' | 'waiting'>): string | null {
-  if (m.mode === 'pvp' && m.status === 'playing' && !m.waiting) return 'This concedes the game.';
+  if (m.mode !== 'pvp' || m.waiting) return null;
+  if (m.status === 'playing') return 'This concedes the game.';
+  if (m.status === 'paused') return 'This ends the saved game for both of you.';
   return null;
+}
+
+/** The End button's name ("Concede" only where it does: a paused game ends with no result); asking, it gets a "?". */
+export function endLabel(m: Pick<MatchInfo, 'mode' | 'status' | 'waiting'>): string {
+  if (m.status === 'crashed' || m.status === 'over') return 'Remove';
+  if (m.waiting) return 'Cancel game';
+  return m.status === 'playing' && endAsk(m) ? 'Concede' : 'End game';
 }
 
 // ------------------------------------------------------------------------------------------ the deck chosen here

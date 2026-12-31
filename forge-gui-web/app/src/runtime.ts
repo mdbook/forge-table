@@ -37,11 +37,11 @@ import { primaryLabel, type ButtonSpec, type Buttons } from './hud/primaryLabel'
 import { appendLog } from './hud/history';
 import { aiCopy, defaultAi, legalDeck, setNeuralLabel } from './hud/start';
 import { takeHandoff } from './lobby/newGame';
-import { gameIdFromPath, rememberedDeck } from './lobby/pvp';
+import { gameIdFromPath, rememberDeck, rememberedDeck } from './lobby/pvp';
 import { LiveConnection } from './net/connection';
 import { ReplaySource } from './net/replay';
-import type { MessageSource } from './net/source';
-import { guestTable, imageUrl, takeToken, underRouter, wsUrl } from './net/token';
+import type { ConnectionStatus, MessageSource, Refusal } from './net/source';
+import { basePath, guestTable, imageUrl, takeToken, underRouter, wsUrl } from './net/token';
 import { syncZoneStrip, type PileZone } from './overlays/zoneView';
 import { useUi, type Toast } from './store/uiStore';
 import { CARD_SCALE, plateBox, type CardSize } from './layout/geometry';
@@ -226,7 +226,7 @@ export class Runtime {
       // Behind the multi-game router with a proxy login there is no token: the router knows the player.
       const token = takeToken() ?? (underRouter() ? '' : null);
       if (token === null) {
-        useUi.setState({ status: 'closed' });
+        useUi.setState({ status: 'unauthorized' });
         this.toast('error', 'No session token', 'Open Forge Table from the link the server printed (it ends in #t=…).');
         this.frame();
         return;
@@ -234,8 +234,8 @@ export class Runtime {
       cardArt.setUrl((key) => imageUrl(key, token));
       cropArt.setUrl((key) => imageUrl(key, token, window.location, 'crop'));
       this.neuralAvatarUrl = imageUrl('neural', token, window.location, 'avatar');
-      this.source = new LiveConnection({ url: wsUrl(), token, client: () => this.clientInfo() });
-      this.source.start((m) => this.onMessage(m), (s) => useUi.setState({ status: s }));
+      this.source = new LiveConnection({ url: wsUrl(), page: basePath(), token, client: () => this.clientInfo() });
+      this.source.start((m) => this.onMessage(m), (s, refusal) => this.onStatus(s, refusal));
       this.ackTimer = window.setInterval(() => {
         this.source.ack(this.director.playedSeq, this.director.backlogMs(), document.hidden);
       }, ACK_INTERVAL_MS);
@@ -315,6 +315,11 @@ export class Runtime {
 
   // ------------------------------------------------------------------------------------- messages
 
+  private onStatus(status: ConnectionStatus, refusal: Refusal | null = null): void {
+    // An answer from the server, even a refusal, means the restart is over.
+    useUi.setState({ status, refusal, ...(status === 'refused' ? { restartAt: null } : {}) });
+  }
+
   private onMessage(m: ServerMessage): void {
     if (isSequenced(m)) {
       this.director.receive(m);
@@ -322,11 +327,13 @@ export class Runtime {
     }
     switch (m.t) {
       case 'welcome':
-        // Another game process than before (a saved game resumed after a restart): its seqs start over.
-        if ((useUi.getState().welcome?.session ?? m.session) !== m.session) this.director.reset();
+        // Another game process than before (a saved game resumed after a restart), or back on the start screen (the
+        // opponent asked for a rematch while I was away): the next game's seqs start over.
+        if (!m.match || (useUi.getState().welcome?.session ?? m.session) !== m.session) this.director.reset();
         setNeuralLabel(m.neural?.label);
         // A fresh welcome (first connect or a reconnect) restarts presence; the server resends it after the snapshot.
-        useUi.setState({ welcome: m, inMatch: m.match, matchAi: m.match ? (m.ai ?? null) : null, pvp: m.pvp ? { lobby: m.pvp, presence: null } : null });
+        // The restart is over too; while one is still counting down the router says so again right after the welcome.
+        useUi.setState({ restartAt: null, welcome: m, inMatch: m.match, matchAi: m.match ? (m.ai ?? null) : null, pvp: m.pvp ? { lobby: m.pvp, presence: null } : null });
         if (!m.match && this.source.kind === 'live') void (m.pvp ? this.preparePvpStart(m) : this.prepareStart(m));
         return;
       case 'pvp':
@@ -452,7 +459,7 @@ export class Runtime {
       // Neural is the default opponent when the sidecar can run it (welcome.defaults.ai says which). In Brawl it is
       // offered but not preselected: it plays Brawl untrained.
       const preferred = welcome.format ? 'Default' : defaults.ai;
-      const start = { ...useUi.getState().start, decks, ais, ai: defaultAi(ais, preferred, welcome.neural), problems };
+      const start = { ...useUi.getState().start, error: undefined, decks, ais, ai: defaultAi(ais, preferred, welcome.neural), problems };
       if (welcome.format) {
         // Brawl: a deck that can be played in it; the opponent's is a random shared Brawl deck unless picked.
         start.deck = legalDeck(defaults.deck, decks, problems);
@@ -497,7 +504,7 @@ export class Runtime {
       const want = lastPlayed ?? (gid ? rememberedDeck(gid) : null) ?? welcome.defaults.deck ?? null;
       const deck = welcome.format ? legalDeck(want ?? undefined, decks, problems) : want && decks.includes(want) ? want : decks[0];
       const { sent: _sent, ...rest } = useUi.getState().start;
-      const start = { ...rest, decks, ais: [] as string[], problems, starting: false };
+      const start = { ...rest, error: undefined, decks, ais: [] as string[], problems, starting: false };
       if (deck) start.deck = deck;
       useUi.setState({ start });
       if (!rematch && want && deck === want && !welcome.pvp?.youReady) void this.startMatch({ deck });
@@ -517,7 +524,12 @@ export class Runtime {
       const started = await this.source.rpc<MatchStartResult | undefined>('match.start', params as Record<string, unknown>);
       useUi.setState({ matchAi: started?.ai ?? null });
       // PvP: this only marks me ready; the match starts when both are (the screen follows the server's lobby pushes).
-      if (useUi.getState().pvp) useUi.setState((s) => ({ start: { ...s.start, starting: false, ...(params.deck ? { sent: params.deck } : {}) } }));
+      if (useUi.getState().pvp) {
+        useUi.setState((s) => ({ start: { ...s.start, starting: false, ...(params.deck ? { sent: params.deck } : {}) } }));
+        // A reload picks this deck again, not the one the lobby sent first.
+        const gid = gameIdFromPath(window.location.pathname);
+        if (gid && params.deck) rememberDeck(gid, params.deck);
+      }
     } catch (e) {
       this.toast('error', 'Could not start the match', (e as Error).message);
       useUi.setState((s) => ({ start: { ...s.start, starting: false, auto: undefined } }));

@@ -477,7 +477,13 @@ public final class BridgeGuiGame extends AbstractGuiGame {
         if (gv == null) {
             return;
         }
+        final boolean[][] kept = table.keptStops();
         for (final PlayerView pv : gv.getPlayers()) {
+            final boolean[] mine = kept == null ? null : kept[isLocalPlayer(pv) ? 0 : 1];
+            if (mine != null) {
+                stops.put(pv.getId(), mine.clone());
+                continue;
+            }
             final FPref[] keys = isLocalPlayer(pv) ? FPref.PHASES_HUMAN : FPref.PHASES_AI;
             final PhaseType[] phases = PhaseType.values();
             final boolean[] s = new boolean[phases.length];

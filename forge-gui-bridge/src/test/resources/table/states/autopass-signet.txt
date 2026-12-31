@@ -1,0 +1,12 @@
+# Auto-pass fixture (AutoPassTest): the AI's main phase. Recoil costs {1}{U}{B} and I have two lands, but Dimir Signet
+# makes two mana for one ({1},{T}: {U}{B}), so Recoil is castable and auto-skip must stop.
+humanlife=20
+ailife=20
+turn=2
+activeplayer=ai
+activephase=MAIN1
+humanhand=Recoil
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humanbattlefield=Island;Swamp;Dimir Signet
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aibattlefield=Island;Island

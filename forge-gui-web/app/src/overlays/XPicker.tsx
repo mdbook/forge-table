@@ -13,7 +13,7 @@ import type { AskMsg, GameModel, PlayerId } from '@forge-table/protocol';
 import { CardFaceView } from '../cards/CardFaceView';
 import { ManaText } from '../hud/ManaText';
 import { useUi } from '../store/uiStore';
-import { hudScale } from './askCards';
+import { hudScale, pressesButton } from './askCards';
 import { PromptFrame } from './PromptFrame';
 import { allowed, nearest, numberContext, numberReply, setPendingNumber, step, type NumberSpec } from './numberChoice';
 
@@ -59,7 +59,7 @@ export function XPicker({ ask, spec, model, viewer, onReply }: { ask: AskMsg; sp
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || pressesButton(e)) return;
       const k = e.key;
       let handled = true;
       if (k === 'ArrowRight' || k === 'ArrowUp') bump(1);

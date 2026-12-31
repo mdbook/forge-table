@@ -87,6 +87,11 @@ export function StartScreen() {
   const afterGame = !!lobby && (!!lobby.rematch || !!lobby.oppLeft);
   const options = aiOptions(start.ais.length ? start.ais : a ? [a] : [], welcome?.neural);
   const note = neuralNote(welcome?.neural);
+  const toLobby = underRouter() && !guestTable() && (
+    <a className="btn ghost" href="/" data-testid="to-lobby">
+      Lobby
+    </a>
+  );
   const art = pickerArt(artSource, lobbyArt?.decks === start.decks ? lobbyArt.details : null, (c) => api.cropUrl(c));
 
   const closeImport = useCallback(() => setImporting(null), []);
@@ -138,6 +143,7 @@ export function StartScreen() {
           <AnvilMark size={44} />
           <span className="shuffling-kicker">Picking up where you left off</span>
           <span className="shuffling-line">Waiting for {lobby.opponent ?? 'your opponent'}…</span>
+          {toLobby}
         </div>
       </div>
     );
@@ -300,12 +306,7 @@ export function StartScreen() {
               Leave
             </button>
           ) : (
-            underRouter() &&
-            !guestTable() && (
-              <a className="btn ghost" href="/" data-testid="to-lobby">
-                Lobby
-              </a>
-            )
+            toLobby
           )}
           <button className="btn secondary" disabled={!live} data-testid="import-open" onClick={() => openImport()}>
             Import deck

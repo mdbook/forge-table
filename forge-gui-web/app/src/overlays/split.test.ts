@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { add, auto, fill, initial, left, open, valid } from './split';
+import { add, auto, fill, initial, left, open, ruleText, valid } from './split';
 
 describe('split (O7)', () => {
   // A 6/6 trampler double-blocked by two 2/2s, the defending player at 20.
@@ -30,6 +30,15 @@ describe('split (O7)', () => {
     expect(auto(ordered, 2)).toEqual([2, 1]);
     expect(open(ordered, [1, 0], 1)).toBe(false);
     expect(valid(ordered, [0, 3])).toBe(false);
+  });
+
+  it('states only the rule that applies', () => {
+    expect(ruleText(trample)).toBe('Blockers need lethal before the player can take any.');
+    expect(ruleText({ rule: 'inOrder' })).toBe('Each blocker needs lethal before the next one takes any.');
+    // No trample, or "divide as you choose": nothing waits for anything.
+    expect(open({ ...trample, defender: false }, [0, 0, 0], 2)).toBe(true);
+    expect(ruleText({ rule: 'lethalFirst' })).toBe('Split it any way you like.');
+    expect(ruleText({ rule: 'free', defender: true })).toBe('Split it any way you like.');
   });
 
   it('divides a generic amount within each min and max', () => {

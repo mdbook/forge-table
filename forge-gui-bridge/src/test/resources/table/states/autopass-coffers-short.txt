@@ -1,0 +1,12 @@
+# Auto-pass fixture (AutoPassTest): autopass-coffers.txt with one Swamp less, so Cabal Coffers makes three for two:
+# four mana in all, one short of Annihilate, and auto-skip must pass.
+humanlife=20
+ailife=20
+turn=2
+activeplayer=ai
+activephase=MAIN1
+humanhand=Annihilate
+humanlibrary=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+humanbattlefield=Swamp;Swamp;Swamp;Cabal Coffers
+ailibrary=Island;Island;Island;Island;Island;Island;Island;Island;Island;Island
+aibattlefield=Island;Island;Wind Drake

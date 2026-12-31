@@ -4,12 +4,22 @@
  */
 import type { ActMsg, ReplyMsg, RpcMethod, ServerMessage } from '@forge-table/protocol';
 
-export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'replay';
+/**
+ * `closed` is retried by itself, and so is `refused` (the server answers, but not with this game: see Refusal).
+ * `replaced` (opened somewhere else) and `unauthorized` (bad token) stay as they are until the page is loaded again.
+ */
+export type ConnectionStatus = 'connecting' | 'open' | 'closed' | 'refused' | 'replaced' | 'unauthorized' | 'replay';
+
+/** Why the server refuses the socket: its HTTP status for the page (401: signed out) and its own words, if any. */
+export interface Refusal {
+  status: number;
+  text: string;
+}
 
 export interface MessageSource {
   readonly kind: 'live' | 'replay';
   /** Start delivering messages to `onMessage`. */
-  start(onMessage: (m: ServerMessage) => void, onStatus: (s: ConnectionStatus) => void): void;
+  start(onMessage: (m: ServerMessage) => void, onStatus: (s: ConnectionStatus, refusal?: Refusal) => void): void;
   act(msg: ActMsg): void;
   reply(msg: ReplyMsg): void;
   rpc<T = unknown>(method: RpcMethod, params?: Record<string, unknown>): Promise<T>;
