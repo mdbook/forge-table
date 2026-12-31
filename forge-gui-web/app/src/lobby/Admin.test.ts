@@ -60,14 +60,14 @@ describe('lobby admin section', () => {
 
   it('shows the countdown instead of the button while restarting', () => {
     const html = render(true, { ...LIST, restartIn: 42 });
-    expect(html).toContain('games end in 42 s');
+    expect(html).toContain('Restarting in 42 s');
     expect(html).not.toContain('data-testid="admin-update"');
   });
 
-  it('says how many games Update now ends', () => {
+  it('says how many games are open and that only games with a guest end', () => {
     expect(updateConfirmText(0)).toBe('Restart the server now? No game is open.');
-    expect(updateConfirmText(1)).toBe('Restart the server now? 1 game will end in 60 s (the players are warned).');
-    expect(updateConfirmText(3)).toContain('3 games will end');
+    expect(updateConfirmText(1)).toBe('Restart the server in 60 s? 1 game is open. Saved games resume after it; games with a guest end.');
+    expect(updateConfirmText(3)).toContain('3 games are open');
   });
 });
 

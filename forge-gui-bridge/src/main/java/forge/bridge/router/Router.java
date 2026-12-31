@@ -79,7 +79,7 @@ import io.netty.util.AttributeKey;
  * {@code --admin-group} (same strict reading of {@code X-authentik-groups} as {@code --require-group}; no flag, no
  * admins); without it, the one local user. Admins see and end every game, and can restart the server now.
  *
- * <p>Guests ({@code --guests}, proxy mode only; plans/forge-pvp.md "Guests"): a game's creator may let a link work for
+ * <p>Guests ({@code --guests}, proxy mode only): a game's creator may let a link work for
  * someone without a login. Everything such a guest's browser loads lives under {@code /g/} (the one prefix the proxy
  * lets through without Authentik); there the only identity is the guest's own cookie, for its own game's
  * {@code /g/<id>/}, and everywhere else that cookie means nothing. Without {@code --guests} every {@code /g/} path is a 404.
@@ -2728,7 +2728,7 @@ public final class Router {
         return s;
     }
 
-    // ---------------------------------------------------------------- guests (plans/forge-pvp.md "Guests")
+    // ---------------------------------------------------------------- guests
 
     /** The guest's cookie. Its path is the one game it was made for, {@code /g/<id>/}, so the browser sends it nowhere else. */
     static final String GUEST_COOKIE = "ftg";

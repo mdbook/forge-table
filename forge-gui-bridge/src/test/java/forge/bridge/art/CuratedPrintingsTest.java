@@ -19,7 +19,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * The picker started as a port of mtg's build_image_map.py (the base constants, the front-face indexing); tests
+ * The picker started as a port of a Python script (the base constants, the front-face indexing); tests
  * marked "newest" cover what Forge Table added: modern frames and the newest-release tie-break.
  */
 public class CuratedPrintingsTest {

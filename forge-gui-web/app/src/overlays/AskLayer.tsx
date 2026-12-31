@@ -301,7 +301,7 @@ function OrderList({ ask, model, onReply }: { ask: OrderAsk; model: GameModel; o
             return (
               <button key={it.idx} className={`option${pos >= 0 ? ' selected' : ''}`} data-testid={`ask-item-${it.idx}`} onClick={() => toggle(it.idx)} {...bind(it.idx)}>
                 <span className={pos >= 0 ? 'order' : 'key'}>{pos >= 0 ? pos + 1 : '·'}</span>
-                <ManaText text={name && name !== it.label ? `${name} — ${it.label}` : it.label} />
+                <ManaText text={name && name !== it.label ? `${name}: ${it.label}` : it.label} />
               </button>
             );
           })}

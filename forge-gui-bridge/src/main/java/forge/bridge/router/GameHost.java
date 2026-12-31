@@ -133,7 +133,7 @@ public interface GameHost {
     Game create(String owner, String deck, String oppDeck, String ai);
 
     /**
-     * Same, but tell the child to upload its training trajectory (the mtg-ai Neural seat) to this URL once the
+     * Same, but tell the child to upload its training trajectory (the plugin's Neural seat) to this URL once the
      * game ends, or null not to. Ignored by a host that never trains (the default forwards to {@link #create}).
      */
     default Game create(final String owner, final String deck, final String oppDeck, final String ai, final String neuralUploadUrl) {

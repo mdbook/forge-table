@@ -55,15 +55,17 @@ example `./launch-router.sh --port 8791`. Each game inherits the launcher's `-Xm
 Docker Compose is the recommended group setup. The default stack uses Forge Table's own accounts and Caddy for
 HTTPS, not a separate login provider. It works with Docker Engine and Docker Desktop without host networking.
 
-The image is published at `ghcr.io/mdbook/forge-table:edge` (built by CI from the latest `main`; a `v*` tag will get
-its own tag once one exists). You need Docker with Compose, a public domain pointing at this server, and inbound
-TCP ports 80 and 443 available. If another web server already uses them, use your existing TLS proxy as described
+The image is published at `ghcr.io/mdbook/forge-table:edge`, built by CI from the latest `main`. Each build also
+gets a tag with the first 8 characters of its commit (`:<sha8>`), which you can pin. It's for amd64 (x86-64) only;
+Docker Desktop on Apple Silicon runs it under Rosetta. You need Docker with Compose, a public domain pointing at
+this server, and inbound TCP ports 80 and 443 available. If another web server already uses them, use your existing TLS proxy as described
 in [Hosting for a group](hosting.md).
 
 ### Start with your own accounts
 
 1. Get `compose.yaml`, `Caddyfile` and `compose-settings.example` from
-   [forge-gui-bridge/docker/](../../forge-gui-bridge/docker/) (clone the repo, or download those three files).
+   [forge-gui-bridge/docker/](../../forge-gui-bridge/docker/) (clone the repo, or download those three files as in
+   the [README](../../README.md#docker-for-playing-with-friends)).
    Copy `compose-settings.example` to `.env` next to `compose.yaml`, and change `FT_DOMAIN=table.example.com` to
    your server's DNS name, without `https://` or a path.
 2. From that directory, run `docker compose up -d`. Compose pulls the published image. Caddy gets and renews the
@@ -79,6 +81,8 @@ in [Hosting for a group](hosting.md).
 The settings example and [compose.yaml](../../forge-gui-bridge/docker/compose.yaml) are the complete default
 configuration: `FT_AUTH=users`, a real-client-address header supplied by Caddy, secure cookies, and one game at a
 time. Increase `FT_MAX_MATCHES` only if you have about 1.5 GB of free RAM for each extra game, plus server overhead.
+Change it, and add any other [`FT_*` setting](configuration.md), under `environment:` of the `forge-table` service
+in `compose.yaml`; `.env` only fills in `FT_DOMAIN` and `FORGE_TABLE_IMAGE`.
 Keep unrelated containers off the `table` network, and never publish the router's ports 8790 or 8799.
 
 Stop with `docker compose down`. That keeps accounts, decks, results and saved games in `forge-table-data`;

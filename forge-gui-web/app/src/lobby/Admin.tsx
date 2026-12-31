@@ -10,13 +10,13 @@ import { aiName } from './home';
 import { AiPhoto } from './people';
 import { ageText } from './pvp';
 
-/** The warning games get before "Update now" ends them (the server's default countdown). */
+/** The warning games get before "Update now" restarts the server (the server's default countdown). */
 export const UPDATE_COUNTDOWN_S = 60;
 
-/** The Update now confirmation: how many games end, and when. */
+/** The Update now confirmation: how many games are open, and what happens to them (only a guest's game ends). */
 export function updateConfirmText(n: number): string {
   if (n === 0) return 'Restart the server now? No game is open.';
-  return `Restart the server now? ${n === 1 ? '1 game' : `${n} games`} will end in ${UPDATE_COUNTDOWN_S} s (the players are warned).`;
+  return `Restart the server in ${UPDATE_COUNTDOWN_S} s? ${n === 1 ? '1 game is' : `${n} games are`} open. Saved games resume after it; games with a guest end.`;
 }
 
 /** How long something has been going: "40 s", "12 min", "3 h 5 min", "2 d 4 h". */
@@ -270,14 +270,14 @@ export function AdminSection({
           <h3>Update now</h3>
           {counting ? (
             <span className="hint warn" data-testid="admin-restarting">
-              Restarting: games end in {list!.restartIn} s.
+              Restarting in {list!.restartIn} s.
             </span>
           ) : confirmUpdate ? (
             <span className="hint warn" data-testid="admin-update-confirm">
               {updateConfirmText(live)}
             </span>
           ) : (
-            <span className="hint">Warns every player, ends all games after {UPDATE_COUNTDOWN_S} s, then restarts the server.</span>
+            <span className="hint">Warns every player, then restarts the server after {UPDATE_COUNTDOWN_S} s. Saved games resume after it; games with a guest end.</span>
           )}
         </div>
         <div className="ad-actions">

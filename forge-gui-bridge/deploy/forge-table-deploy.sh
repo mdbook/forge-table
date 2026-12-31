@@ -113,8 +113,8 @@ rm -rf "$DIR/releases/$SHA8"
 mkdir "$TMP/unpacked"
 unzip -q "$TMP/build.zip" -d "$TMP/unpacked"
 mv "$TMP/unpacked"/* "$DIR/releases/$SHA8" # the zip holds one top folder
-# The server's root: the zip's top folder (flat builds), or, in the self-updating launcher layout (mtg-ai:
-# play-table.sh + app/current naming the build folder), app/<that folder>, which holds lib/ res/ web/ version.json.
+# The server's root: the zip's top folder (flat builds), or, in the self-updating launcher layout (a
+# launcher + app/current naming the build folder), app/<that folder>, which holds lib/ res/ web/ version.json.
 ROOT="releases/$SHA8"
 if [ -f "$DIR/$ROOT/app/current" ]; then
   BUILD=$(tr -d ' \r\n' < "$DIR/$ROOT/app/current")

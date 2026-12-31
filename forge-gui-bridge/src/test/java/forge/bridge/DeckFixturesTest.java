@@ -12,7 +12,7 @@ import forge.deck.Deck;
 import forge.deck.io.DeckSerializer;
 import forge.item.PaperCard;
 
-/** The vendored mtg-ai Pauper decks load completely against this card database. */
+/** The vendored Pauper decks load completely against this card database. */
 public class DeckFixturesTest {
 
     @Test

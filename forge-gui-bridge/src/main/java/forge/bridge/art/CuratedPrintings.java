@@ -19,7 +19,7 @@ import com.google.gson.stream.JsonToken;
  * Picks one image per card name from Scryfall's {@code default_cards} bulk data: the cleanest standard
  * physical printing, and among equally clean ones the newest (the old default looked dated).
  *
- * <p>Started as a port of mtg's {@code scripts/build_image_map.py} (the {@code card_images.json} spec); the
+ * <p>Started as a port of a Python script (the {@code card_images.json} spec); the
  * score is still that script's, plus these additions, which that script doesn't have: modern-frame bonus,
  * low-res/placeholder/not-yet-released/textless/playtest/acorn/Secret Lair penalties, and the
  * newest-release tie-break in place of "first seen wins". Ties on both score and date keep

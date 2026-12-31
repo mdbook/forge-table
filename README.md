@@ -58,24 +58,27 @@ Docker Compose is the recommended way to host the lobby and games for a group. I
 and Forge Table's own accounts. No separate login provider is needed. This works with Docker Engine or Docker
 Desktop; the default stack does not use host networking.
 
-**Before you start:** Docker with Compose, a domain pointing at your server, and inbound ports 80 and 443 available
-for Caddy. Allow about 1.5 GB of free RAM per running game, plus room for the server. The published image is
-`ghcr.io/mdbook/forge-table:edge`; Compose pulls it, nothing to build.
+**Before you start:** an amd64 (x86-64) server with Docker and Compose, a domain pointing at it, and inbound ports
+80 and 443 available for Caddy. Allow about 1.5 GB of free RAM per running game, plus room for the server. The
+published image is `ghcr.io/mdbook/forge-table:edge`; Compose pulls it, nothing to build. There is no ARM image;
+Docker Desktop on Apple Silicon runs this one under Rosetta.
 
-From [forge-gui-bridge/docker/](forge-gui-bridge/docker/) (get `compose.yaml`, `Caddyfile` and
-`compose-settings.example`, copy the settings file to `.env` and set `FT_DOMAIN`, see
-[install.md](docs/forge-table/install.md#docker)):
-
-1. Start the server:
+1. Get the three files from [forge-gui-bridge/docker/](forge-gui-bridge/docker/) into a new folder:
+   ```sh
+   mkdir forge-table && cd forge-table
+   curl -fLO "https://raw.githubusercontent.com/mdbook/forge-table/main/forge-gui-bridge/docker/{compose.yaml,Caddyfile,compose-settings.example}"
+   cp compose-settings.example .env
+   ```
+2. In `.env`, change `FT_DOMAIN` to your domain, without `https://`. Then start the server:
    ```sh
    docker compose up -d
    ```
-2. Make your account and your friend's account. Each command asks for a password of at least 10 characters:
+3. Make your account and your friend's account. Each command asks for a password of at least 10 characters:
    ```sh
    docker compose exec forge-table java -cp "lib/*" forge.bridge.Main --users add ana --admin --data /data
    docker compose exec forge-table java -cp "lib/*" forge.bridge.Main --users add sam --data /data
    ```
-3. Open `https://<your-domain>/`, sign in, and share that address with your friend. Start a two-player game in the
+4. Open `https://<your-domain>/`, sign in, and share that address with your friend. Start a two-player game in the
    lobby. Give your friend their password privately; there is no public sign-up.
 
 There's no token link to dig out of the logs. Caddy gets the HTTPS certificate on first start. If the site doesn't
@@ -87,7 +90,8 @@ accounts, decks and saved games stay in the named volume. Don't add `--volumes` 
 The [example settings](forge-gui-bridge/docker/compose-settings.example) has the domain and image name.
 [compose.yaml](forge-gui-bridge/docker/compose.yaml) starts with one game at a time (`FT_MAX_MATCHES=1`);
 raise that only when the server has enough RAM. Other server settings use `FT_*` environment variables, listed in
-the [configuration reference](docs/forge-table/configuration.md).
+the [configuration reference](docs/forge-table/configuration.md). Add them under `environment:` of the
+`forge-table` service in `compose.yaml`; `.env` only fills in the domain and the image.
 
 Keep the server's port private: only Caddy publishes ports. If you already have a TLS proxy, or want single sign-on,
 guest links or admin options, see [Hosting for a group](docs/forge-table/hosting.md).

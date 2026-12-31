@@ -23,7 +23,7 @@ const geos = [
   ['portrait 390x844', (() => { const w = worldSize(390, 844); return geometry(w.w, 1, 1.4, w.h); })()],
 ] as const;
 
-describe('alt-zone strip beside the hand (docs/ui-rework/ALTCAST-MTGA.md)', () => {
+describe('alt-zone strip beside the hand', () => {
   it('reserves nothing without cards, a card and a gap for one, and never more than its cap', () => {
     const g = geometry();
     expect(altReserve(0, g)).toBe(0);

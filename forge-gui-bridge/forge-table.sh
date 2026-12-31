@@ -5,8 +5,8 @@
 #
 # Build first: mvn -B -DskipTests install -pl forge-gui-bridge -am
 #
-# --humanseat DIR  run inside an unzipped mtg-ai human-seat package: its userdata (decks, prefs, game logs), its
-#                  res/, and its lib/ (mtg-ai + ONNX Runtime) and neural/ model, so Neural is the default opponent.
+# --humanseat DIR  run inside an unzipped package with a neural AI plugin: its userdata (decks, prefs, game logs), its
+#                  res/, and its lib/ (the plugin + ONNX Runtime) and neural/ model, so Neural is the default opponent.
 #                  Close Classic Forge first: both write the same userdata.
 # Without it, Forge Table uses your normal Forge profile and the repo's res/, plus the 12 Pauper test decks.
 # Other flags go to forge.bridge.Main (see docs/forge-table/RUNBOOK.md), e.g. --card-art printed, --ai Default.

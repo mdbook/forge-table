@@ -27,10 +27,16 @@ Run these from the repository root.
 | The server's unit and contract tests plus one live game, about a minute | `mvn -B -Dskip.web install -pl forge-gui-bridge` |
 | The 10-game soak test | `mvn -B -Dskip.web install -pl forge-gui-bridge -Ptable-it` (`-Dtable.soak.games=N` for another count) |
 | Forge's legacy test suite, headless | `Xvfb :1 -screen 0 800x600x8 & DISPLAY=:1 mvn -B test -Dskip.web` |
-| The release zip | `forge-gui-bridge/package.sh` (`--smoke` starts it once; `--no-build` reuses the last build; `--overlay ZIP` adds a neural AI plugin such as Lyra's, which may add files but never replace one) |
+| The release zip | `forge-gui-bridge/package.sh` (`--out DIR` says where it goes, default `forge-gui-bridge/target/dist`; `--smoke` starts it once; `--no-build` reuses the last build; `--overlay ZIP` adds a neural AI plugin such as Lyra's, which may add files but never replace one) |
 
 The build writes `forge-gui-bridge/target/classpath.txt`, which lets you start the server from the checkout without
-packaging it ([Install](install.md#from-source) has the command).
+packaging it ([Install](install.md#from-source) has the command). `forge-gui-bridge/forge-table.sh` is the short
+way: it starts a single game with the test decks and your normal Forge user folder, and opens the browser. Flags
+after it go to the server. With `--humanseat DIR` first, it runs inside `DIR` instead, an unpacked folder with
+`res/` and a neural AI plugin (`lib/`, `neural/`).
+
+`./run-tests.sh` runs the tests as CI does, by target: `web` (the default), `bridge`, `e2e` or `all`. `--list`
+describes them.
 
 The browser and the server share a protocol whose card properties are generated from Forge's `TrackableProperty`
 into `forge-gui-web/protocol/src/generated/props.ts`, which is committed. When `ProtocolCodegenTest` fails,
@@ -59,6 +65,10 @@ cd forge-gui-web && npm run dev
 
 then open `http://localhost:5173/?bridge=127.0.0.1:5000#t=<token>` with the token from the `FORGE_TABLE_READY`
 line.
+
+Some options in the page's address help while testing: `?autostart=1` starts a match with the server's defaults,
+`?cards=S` (or `M`, `L`, `XL`) sets the card size, `?art=0` draws cards without Scryfall art and `?perf=1` records
+frame times (`window.__table.perf()`). The rest are listed in `forge-gui-web/app/src/config.ts`.
 
 ## Browser tests
 

@@ -214,7 +214,7 @@ test('live: keep, then press primary through prompts to turn 3 (or game over)', 
   // The old `expect(prompts).toBeGreaterThan(2)` counted distinct pids, but Forge reuses one pid across the steps of a
   // turn while the HUD primary's label and the selectable set change under it, so the loop drives a whole turn
   // re-pressing one pid. On a fast auto-skip run turn 3 arrived having seen two pids and the assertion failed although
-  // the game was playing perfectly. A bare `answers >= TARGET_TURN` (ops' example) would re-flake the other way:
+  // the game was playing perfectly. A bare `answers >= TARGET_TURN` would re-flake the other way:
   // auto-skip is on by default and passes any window where the viewer has nothing to do, so a kept 7-card hand with no
   // land (about 7% of opening hands in this deck) auto-skips the viewer's whole turn with no answer, and turn 3 can
   // arrive on fewer than TARGET_TURN answers. Gating on the turn reached is the meaningful bound: reachedTurn is set

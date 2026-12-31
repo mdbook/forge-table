@@ -16,7 +16,7 @@ function model(stack: StackItem[], cards: Card[]): GameModel {
   );
 }
 
-describe('stack entries (docs/ui-rework/STACK.md)', () => {
+describe('stack entries', () => {
   it('a spell is its card; an ability, a hidden source or a second item from one card is an ability card', () => {
     const m = model(
       [item('s4', 'c1', { ability: true }), item('s3', 'c2'), item('s2', 'c9', { ability: true, trigger: true, activator: 'p1' }), item('s1', 'xhidden', { ability: true })],

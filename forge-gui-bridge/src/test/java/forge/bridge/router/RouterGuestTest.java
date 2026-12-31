@@ -23,7 +23,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Guests (plans/forge-pvp.md "Guests") against the stub host: /g/* exists only with --guests; a guest cookie opens its
+ * Guests against the stub host: /g/* exists only with --guests; a guest cookie opens its
  * own game's /g/&lt;id&gt;/ and nothing else; codes, caps, expiry and the guest's seat and name.
  */
 public class RouterGuestTest {

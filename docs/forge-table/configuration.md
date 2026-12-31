@@ -178,7 +178,7 @@ Without `--router`, `forge.bridge.Main` runs one game. These flags don't have `F
 | `--card-art MODE` | `curated` (`off` with `--test-prefs`) | As for the router. |
 | `--card-image-map FILE` | none | As for the router. |
 | `--speed X` | `1` | Initial animation speed. `0` is instant and turns pacing off. Players can change it in the game. |
-| `--record FILE` | none | Append every message sent to the browser to `FILE` as JSON lines. This is how replay test fixtures are made. |
+| `--record FILE` | none | Write every message sent to the browser to `FILE` as JSON lines. An existing file is overwritten. This is how replay test fixtures are made. |
 | `--game-log-dir DIR` | none, disabled | As for the router: local Forge text logs, not protocol recordings. |
 | `--game-log-keep N` | `200` | As for the router. |
 | `--game-log-max-bytes N` | `4194304` | As for the router. |
@@ -186,8 +186,8 @@ Without `--router`, `forge.bridge.Main` runs one game. These flags don't have `F
 | `--test-prefs` | off | As for the router. |
 | `--debug` | off | Log every outbound message to stderr. |
 
-The router starts its games with five more flags of its own: `--names-only`, `--progress`, `--pvp`,
-`--seat1-decks` and `--game-log-id`. They are internal and you shouldn't need them.
+The router starts its games with seven more flags of its own: `--names-only`, `--progress`, `--pvp`,
+`--seat1-decks`, `--game-log-id`, `--checkpoint` and `--resume`. They are internal and you shouldn't need them.
 
 ## Java system properties
 

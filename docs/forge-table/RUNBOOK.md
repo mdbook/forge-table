@@ -11,7 +11,7 @@ How to build, run and verify Forge Table: the web client in `forge-gui-web/` and
 | Java only (skip npm; the sidecar then serves no UI unless given `--web`) | `mvn -B -Dskip.web -DskipTests install -pl forge-gui-bridge -am` |
 | Bridge unit and contract tests, plus one live game (about 1 minute) | `mvn -B -Dskip.web install -pl forge-gui-bridge` |
 | The 10-game soak (TestNG group `table-it`) | `mvn -B -Dskip.web install -pl forge-gui-bridge -Ptable-it` (`-Dtable.soak.games=N` to change the count) |
-| The legacy suite, as CI runs it | `Xvfb :1 -screen 0 800x600x8 & DISPLAY=:1 mvn -B test -Dskip.web` |
+| Forge's legacy suite (CI doesn't run it) | `Xvfb :1 -screen 0 800x600x8 & DISPLAY=:1 mvn -B test -Dskip.web` |
 
 `forge-gui-bridge/target/classpath.txt` is written at `process-classes`, so you can start the sidecar
 straight from the repo after any build of the module.
@@ -40,11 +40,11 @@ lines before it). It carries `{port, token, userDir, url}`. Open `url` in a brow
 | `--assets DIR` | Folder holding `res/` (in the repo: `forge-gui/`). |
 | `--web DIR` | Serve the web app from `DIR` instead of the bundle inside the jar. |
 | `--decks DIR` | Extra deck folder; repeatable. Decks are also read from the user's constructed decks folder. |
-| `--deck`, `--opp-deck`, `--ai` | Defaults for `match.start`. `--ai` takes a profile name: `Default`, `Neural`, … Without `--ai`, the default is **Neural** when mtg-ai, ONNX Runtime and `neural/latest.json` are present (`welcome.neural` says why not), else `Default`. The UI shows the Neural AI under the name in `-Dforge.table.neuralLabel`, else `FT_NEURAL_LABEL`, else "Neural" (`welcome.neural.label`). Against Neural the opponent deck defaults to the strongest deck it was trained on: `decks` in `latest.json` (`.dck` base names, strongest first), listed first in the start screen's opponent picker under "Neural-trained". A model without the field has no trained decks, and the opponent deck falls back to the ordinary default. |
+| `--deck`, `--opp-deck`, `--ai` | Defaults for `match.start`. `--ai` takes a profile name: `Default`, `Neural`, … Without `--ai`, the default is **Neural** when a neural AI plugin, ONNX Runtime and `neural/latest.json` are present (`welcome.neural` says why not), else `Default`. The UI shows the Neural AI under the name in `-Dforge.table.neuralLabel`, else `FT_NEURAL_LABEL`, else `name` in `latest.json`, else "Neural" (`welcome.neural.label`). Against Neural the opponent deck defaults to the strongest deck it was trained on: `decks` in `latest.json` (`.dck` base names, strongest first), listed first in the start screen's opponent picker under "Neural-trained". A model without the field has no trained decks, and the opponent deck falls back to the ordinary default. |
 | `--card-art curated\|printed\|off` | Card images (below). Default `curated`; `off` with `--test-prefs`. |
-| `--card-image-map FILE` | Use this `card_images.json` (e.g. the mtg repo's `data/card_images.json`) instead of building one. |
+| `--card-image-map FILE` | Use this `card_images.json` instead of building one. |
 | `--speed X` | Initial motion speed. `0` is Instant, which also turns pacing off. |
-| `--record FILE` | Append every server-to-client message to `FILE` as JSONL. Use this to make replay fixtures. |
+| `--record FILE` | Write every server-to-client message to `FILE` as JSONL (an existing file is overwritten). Use this to make replay fixtures. |
 | `--test-prefs` | Deterministic test preferences. Never use it against a real profile. |
 | `--debug` | Log every outbound message to stderr. |
 
@@ -58,9 +58,8 @@ Useful system properties:
 
 **Card art.** `GET /img/card/<imageKey>` serves real card images (the client falls back to procedural faces).
 - `curated` picks each card's cleanest standard printing by name, and among equally clean ones the newest
-  (`forge.bridge.art.CuratedPrintings`, derived from mtg's `scripts/build_image_map.py`; it now also prefers
-  2015+ frames and skips previews, placeholders, textless, playtest and acorn cards, so it no longer matches
-  the Python reference exactly). On first run the sidecar streams Scryfall's `default_cards` bulk file
+  (`forge.bridge.art.CuratedPrintings`; it also prefers 2015+ frames and skips previews, placeholders,
+  textless, playtest and acorn cards). On first run the sidecar streams Scryfall's `default_cards` bulk file
   (about 80 MB compressed, about 8 s here) into `<cache>/table/card_images.v2.json` (about 36k names), and
   rebuilds it in the background after 30 days. The `v2` is `CardArtIndex.FORMAT`: it changes with the picking
   rules, so older maps (`card_images.json` was v1) are never read and the map is rebuilt once.
@@ -88,7 +87,8 @@ shell whose own command line contains that text, or you'll kill the shell too. U
 
 `--router` turns the same program into a small front for many games:
 one listener serves a lobby at `/` and starts **one child sidecar per game**, each on its own `127.0.0.1` port,
-reached through `/m/<id>/…` (page, WebSocket, card images). Human vs AI only. Nothing survives a router restart.
+reached through `/m/<id>/…` (page, WebSocket, card images). A game is one person against the AI or two people. Saved
+games come back after a router restart (**Saved games** below).
 The plain sidecar above is unchanged; the zip and the e2e tests still use it.
 
 ```sh
@@ -103,8 +103,8 @@ java -Xmx3g -Xss8m \
 
 It prints `FORGE_TABLE_READY {"mode":"router","port":…,"maxMatches":…,"maxPerUser":…,"url":…}` within a second.
 In local mode the `url` ends in `#t=<token>`: open it, press **New game**, and the game's own start screen (decks,
-opponent deck, AI, deck import) opens once its sidecar is up. From the packaged zip, run the same `java` line as
-`play-table.sh` with `--router --data userdata/router` put first (and without `--open-browser`). `--router` only
+opponent deck, AI, deck import) opens once its sidecar is up. From the packaged zip, run
+`./launch-router.sh` (`launch-router.cmd` on Windows), which uses port 8790 and `--data user/router`. `--router` only
 counts as the first argument. Children inherit the router's classpath, working directory and an allowlist of
 its JVM options: `-Xmx`/`-Xms`/`-Xss`, `--add-opens=`/`--add-exports=` and `-D…` (minus `user.home` and
 `forge.table.ignoreStdin`). Agents, `-XX` flags and debug ports stay with the router. Neural works the same
@@ -320,7 +320,7 @@ hasn't seen yet is installed at its next run (every 5 min), draining as usual.
 |---|---|
 | Router alone | about 100 MB idle; at most 231 MB with four games running |
 | A game whose start screen is open (no match yet) | about 0.6 GB |
-| A game, children at `-Xmx4g` (the `play-table.sh` heap) | peak 1.00–1.56 GB, about 0.86–1.02 GB afterwards (2 Neural + 2 Default games) |
+| A game, children at `-Xmx4g` (the `launch.sh` heap) | peak 1.00–1.56 GB, about 0.86–1.02 GB afterwards (2 Neural + 2 Default games) |
 | A game, children at `-Xmx1536m` | peak 0.94–1.05 GB (2 Neural + 2 Default; the two Neural games held a steady 1.0–1.05 GB for 10+ minutes) |
 
 - Neural vs Default made no measurable difference.
@@ -350,7 +350,7 @@ the LAN); any proxy that meets the header rules in step 4 works. Reference files
 | `forge-table-deploy.sh <stable\|dev> <token-env-file>` | Polls the channel's pointer under `FT_API` (stable: generic package `forge-table/latest/version.json`; dev: `forge-table/dev/<branch>/version.json`). On a new sha256: downloads with the read-only token (never printed or put in argv), verifies the sha256, unpacks to `releases/<sha8>/`. Stable drains first; dev doesn't. Then it switches the `current` symlink and restarts the unit, keeping 2 releases. |
 | `forge-table-deploy@.service` / `.timer` | Runs the script for a channel every 5 minutes (as root: it restarts the unit). The token file is `/etc/forge-table/deploy-token.env` (`GITLAB_READ_TOKEN=…`, mode 0600, not in the repo). |
 
-1. **Run.** The unit runs the zip's `play-table.sh` `java` line with these changes:
+1. **Run.** The unit runs nearly the same `java` line as the zip's `launch-router.sh`. What it sets:
    - `-Xmx1536m`;
    - `-Dforge.table.ignoreStdin=true` (children never inherit it);
    - `--router --data …`, with the bind address, ports, sign-in, cap and groups as `FT_*` lines in the env file.
@@ -463,10 +463,11 @@ user may opt in), `off` never does and hides the lobby's toggle.
   channel's default); `PUT /api/upload {"on":bool}` sets it. Persisted server-side per user in
   `<data>/mtgai-upload-prefs.json` (`UploadPrefs`), so it survives a router restart.
 - **Per game:** when a user's effective choice is on, their game's child JVM gets
-  `-Dmtgai.neural.upload=<FT_MTGAI_UPLOAD_URL>`; otherwise it doesn't. Every child always gets
-  `-Dmtgai.neural.games=<data>/neural-games`. Unlike `<data>/matches/<id>`, that directory is channel-wide and
-  outlives a router restart, so it's where the Neural seat keeps its trajectory files and upload retry queue
-  (mtg-ai `traj/`, `traj/sent/`, `traj/rejected/`).
+  `-Dmtgai.neural.upload=<FT_MTGAI_UPLOAD_URL>`, `-Dmtgai.neural.games=<data>/neural-games` and
+  `-Dmtgai.neural.consent=<a folder for that game>`. Every other game, and every two-player game, gets an empty
+  `-Dmtgai.neural.games=` and neither of the other two, so the plugin records nothing. Unlike
+  `<data>/matches/<id>`, `neural-games` is channel-wide and outlives a router restart, so it's where the Neural
+  seat keeps its trajectory files and upload retry queue (`traj/`, `traj/sent/`, `traj/rejected/`).
 - The intake endpoint (`FT_MTGAI_UPLOAD_URL`, which takes `PUT <url>/v1/games/<name>`) must be reachable from the
   host; while it isn't, uploads just queue in `traj/` (harmless).
 
@@ -509,7 +510,7 @@ recorder script that regenerates them from a real sidecar:
 
 After re-recording, refresh that test's goldens: `npx playwright test --project=replay -g "<test name>" --update-snapshots`.
 
-**Goldens must match on any machine.** GitLab CI (`.gitlab-ci.yml`, job `e2e`) runs them in
+**Goldens must match on any machine.** CI (`.github/workflows/forge-table.yml`, job `e2e`) runs them in
 `mcr.microsoft.com/playwright:v1.56.1-noble`, which has the same Chromium as here but different system fonts.
 Any glyph the bundled fonts lack falls back to a system font and renders differently there. Inter comes from
 fontsource's language subsets, plus `app/src/theme/fonts/inter-arrows-wght.woff2` for ← → ▶ ◀. Add new symbols
@@ -545,35 +546,12 @@ committed. When `ProtocolCodegenTest` fails, regenerate it with:
 mvn -B -Dskip.web -pl forge-gui-bridge test -Dtest=ProtocolCodegenTest -Dforge.codegen.write=true
 ```
 
-## Neural (mtg-ai)
+## Neural opponent
 
-The Neural seat is an optional plugin from the separate mtg-ai project; it runs in-process. Without its jar on the
-classpath the Neural opponent and game upload are off.
-
-1. Clone mtg-ai.
-2. Create the symlinks `scripts/bench/env-linux.sh` expects:
-
-   | Link | Target |
-   |---|---|
-   | `~/.local/opt/jdk-21.0.12.1+1` | `/usr/lib/jvm/java-21-openjdk-amd64` |
-   | `~/.local/opt/apache-maven-3.9.16` | `/opt/maven` |
-
-3. In this repo, install Forge: `mvn -B -DskipTests install -pl forge-gui-desktop -am`.
-4. In mtg-ai, build and smoke-test the human-seat package:
-
-   ```sh
-   MVN_FLAGS=-B scripts/package-humanseat.sh --forge /home/user/forge \
-     --model mtgai-java/src/test/resources/onnx/policy-000001.onnx --out $SCRATCH/humanseat --smoke
-   ```
-
-   `MVN_FLAGS` must be non-empty, because the script's default is `-o`.
-5. To play against Neural through Forge Table without the full package, build just mtg-ai's jar
-   (`mvn -B -pl mtgai-java -DskipTests -Dcheckstyle.skip package`). Then add
-   `mtgai-java/target/mtgai-java-0.1.0-SNAPSHOT.jar` and `~/.m2/.../onnxruntime-1.30.0.jar` to the sidecar's
-   `-cp`. Run it from a folder holding `neural/` (`latest.json`, the `.onnx`, `cardvocab-v1.txt` and the
-   `2026-09-28/` deck dir from `decks/pauper/`) with `-Dmtgai.neural.dir=neural -Dforge.mtgai.aiCastRemAIDeck=true`.
-   Neural is then the default opponent. The sidecar logs `[mtg-ai] neural seat: model v1 …` on the first
-   game, and game logs land in `userdata/mtgai-games/`.
+The Neural seat is an optional plugin; it runs in-process. Without its jar on the classpath the Neural opponent and
+game upload are off. [Neural AI plugin](ai-plugin.md) says what a plugin is and how to install one, and
+[lyra-forge-plugin's build guide](https://github.com/mdbook/lyra-forge-plugin/blob/main/docs/build.md) how to build
+Lyra's.
 
 ## Troubleshooting
 

@@ -275,7 +275,7 @@ public class ChildHostTest {
     }
 
     /** Consent gates the capture itself: only a game with an upload URL gets the shared (flushed) trajectory dir, any other
-     * gets the EMPTY value (mtg-ai: no files, no flush). The dir sits under the channel's persistent data, never
+     * gets the EMPTY value (the plugin: no files, no flush). The dir sits under the channel's persistent data, never
      * {@code matches/}, which the constructor wipes on restart. */
     @Test
     public void childCommandLineCarriesNeuralUpload() throws Exception {

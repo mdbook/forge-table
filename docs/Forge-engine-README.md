@@ -77,7 +77,7 @@ Need help? Join our vibrant Discord community!
 ---
 
 ## 🤝 Contributing to Forge
-We love community contributions! Interested in helping? Check out our [Contributing Guidelines](CONTRIBUTING.md) for details on how to get started.
+We love community contributions! Interested in helping? Check out our [Contributing Guidelines](../CONTRIBUTING.md) for details on how to get started.
 
 ---
 
@@ -94,7 +94,7 @@ Forge aims to deliver an immersive and customizable Magic: The Gathering experie
 
 ---
 
-**📄 License:** [GPL-3.0](LICENSE)
+**📄 License:** [GPL-3.0](../LICENSE)
 <div align="center" style="display: flex; align-items: center; justify-content: center;">
     <div style="margin-left: auto;">
         <a href="#top">

@@ -10,7 +10,7 @@
 #            .sha256 to the tag's GitHub release as a pre-release while the version says alpha or beta.
 #   image    on a push to main, once the three pass: builds the zip with no neural AI overlay (package.sh needs
 #            none of Lyra's inputs), publishes ghcr.io/mdbook/forge-table:edge and :<short-sha>, and replaces the
-#            "edge" pre-release with that same zip. This is not a release tag, so it isn't gated on Lyra (#982); it
+#            "edge" pre-release with that same zip. This is not a release tag, so it isn't gated on Lyra; it
 #            gives anyone a published image and a real download before the first v* tag exists.
 name: Forge Table
 
@@ -57,7 +57,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
-      # The engine modules without their own tests (the legacy suite is test-build.yaml), then the bridge.
+      # The engine modules without their own tests (Forge's legacy suite doesn't run here), then the bridge.
       - run: mvn $MAVEN_CLI -Dskip.web -DskipTests install -pl forge-gui-bridge -am
       - run: mvn $MAVEN_CLI -Dskip.web install -pl forge-gui-bridge
       - if: failure()
@@ -179,4 +179,4 @@ jobs:
           gh release delete edge --yes --cleanup-tag || true
           gh release create edge forge-gui-bridge/target/dist/*.zip forge-gui-bridge/target/dist/*.sha256 \
             --title "Forge Table (edge build)" --prerelease --target "$GITHUB_SHA" \
-            --notes "Automatic build from the latest main. No neural AI opponent (Lyra) until lyra-forge-plugin is public (#982); use a tagged v* release for that once one exists."
+            --notes "Automatic build from the latest main. It has no neural AI opponent; docs/forge-table/ai-plugin.md says how to add Lyra."

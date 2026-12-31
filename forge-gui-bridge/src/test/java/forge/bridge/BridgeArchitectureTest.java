@@ -14,8 +14,8 @@ import java.util.stream.Stream;
 import org.testng.annotations.Test;
 
 /**
- * The sidecar stays Swing-free and independent of the legacy desktop client, like
- * mtg-ai's NoForgeGuiTest: no javax.swing, no java.awt except java.awt.image, nothing from forge-gui-desktop.
+ * The sidecar stays Swing-free and independent of the legacy desktop client:
+ * no javax.swing, no java.awt except java.awt.image, nothing from forge-gui-desktop.
  */
 public class BridgeArchitectureTest {
 

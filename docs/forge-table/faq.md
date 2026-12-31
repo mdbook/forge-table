@@ -75,8 +75,8 @@ operator configured.
 
 ### Where's the "Neural" opponent?
 
-It only appears when a neural AI plugin is installed. The release zip includes Lyra; a build from source doesn't.
-See [Neural AI plugin](ai-plugin.md).
+It only appears when a neural AI plugin is installed. The `edge` release zip, the Docker image and a build from
+source come without one. [Neural AI plugin](ai-plugin.md#lyra) says how to add Lyra.
 
 ### Can I use my Forge desktop decks?
 
@@ -101,5 +101,6 @@ any `--decks` folder. With the release zip that user folder is `user/forge/`, so
 | A game in the lobby says `crashed` | The game's process exited. The lobby shows a short reason; the details are in the router's log and in `<data>/matches/<id>/child.log` (or `<data>/ended/<id>/child.log` once it's gone). Out of memory is the usual cause: lower `FT_MAX_MATCHES` or give the host more RAM. |
 | "The server is full (N games running)" | The total cap is reached. Raise `FT_MAX_MATCHES` if the host has the RAM, or end some games. |
 | Cards have no pictures | Card art is `off`, Scryfall can't be reached, or the first-run index is still building (about 80 MB to stream). The table works meanwhile. |
-| Neural shows as unavailable | The plugin class is there but its model folder or `latest.json` isn't, or ONNX Runtime is missing. The reason is shown next to it and in the log. |
+| Neural shows as unavailable | The plugin is there but its model folder or `latest.json` isn't. The reason is shown next to it and in the log. |
+| Neural isn't offered at all | The plugin's jar or ONNX Runtime isn't in `lib/`, or Java is older than 21. The log then says that no Neural AI plugin is installed. |
 | The first game takes a long time to start | Normal. A cold JVM loads Forge's card database in 20 to 45 seconds. |

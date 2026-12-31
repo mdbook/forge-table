@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# run-tests.sh — the canonical way to run Forge Table's tests.
+# run-tests.sh: the canonical way to run Forge Table's tests.
 #
-# WHY THIS EXISTS: CI runs three separate test jobs (see .gitlab-ci.yml: `web`, `bridge`, `e2e`), each with
+# WHY THIS EXISTS: CI runs three separate test jobs (see .github/workflows/forge-table.yml: `web`, `bridge`, `e2e`), each with
 # its own toolchain and its own 45m timeout. A contributor, or an automated code worker that only knows "run
 # the repo's tests", otherwise has to reconstruct which job covers what. This script is that one entrypoint.
 #
@@ -69,7 +69,7 @@ for t in "${targets[@]}"; do
         esac
         r=$?
         if [ $r -eq 2 ]; then
-            echo "run-tests.sh: '$s' could not run (toolchain missing) — NOT a green result." >&2
+            echo "run-tests.sh: '$s' could not run (toolchain missing): NOT a green result." >&2
             rc=2
         elif [ $r -ne 0 ]; then
             echo "run-tests.sh: '$s' FAILED." >&2

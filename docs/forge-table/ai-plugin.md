@@ -6,11 +6,18 @@ isn't offered and everything else works the same.
 
 ## Lyra
 
-The release zip comes with one: Lyra, a neural network trained in Forge, mostly by playing herself, to play Pauper. Her plugin is
+Lyra is a neural network trained in Forge, mostly by playing herself, to play Pauper. Her plugin is
 [lyra-forge-plugin](https://github.com/mdbook/lyra-forge-plugin) (GPL-3.0, like Forge Table); her weights are
-licensed under the GNU Affero General Public License version 3 and come with their own notice. A build from source
-doesn't include her; get the plugin jars and her model folder from that repository's releases and install them as
-below.
+licensed under the GNU Affero General Public License version 3 and come with their own notice.
+
+She isn't in the `edge` release zip, the Docker image or a build from source. The release workflow adds her to
+`v*` releases, but there is none yet. Until then, follow
+[her build guide](https://github.com/mdbook/lyra-forge-plugin/blob/main/docs/build.md): that repository's release
+has only the model, you build the plugin jars yourself, and its `scripts/overlay.sh` packs both into a zip that you
+unpack over the Forge Table release folder.
+
+Her plugin needs Java 21, to build and to play. On Java 17 Forge Table runs, but leaves Neural out without saying
+why.
 
 ## What's built in
 
@@ -29,13 +36,15 @@ Three things, all found at runtime:
 | ONNX Runtime | The class `ai.onnxruntime.OrtEnvironment` must be on the classpath too. The availability check looks for it, so a plugin that runs its model some other way still has to ship it. |
 | A model folder | `-Dmtgai.neural.dir`, default `neural`, relative to the working directory. It must contain `latest.json`. |
 
-`latest.json` is the plugin's own file. Forge Table reads three optional fields from it:
+`latest.json` is the plugin's own file. Forge Table reads five optional fields from it:
 
 | Field | Used for |
 |---|---|
 | `decks` | Deck names (`.dck` base names) the model plays best, strongest first. The start screen lists them first for this opponent and preselects the first one it has. |
 | `version` | Shown as the model's version. |
 | `released_at` | Shown as the model's release date. |
+| `name` | What the UI calls this opponent, unless `FT_NEURAL_LABEL` is set. |
+| `avatar_card` | The card whose art is the opponent's picture when there is no picture file, unless `FT_NEURAL_AVATAR_CARD` is set. |
 
 The plugin's player takes over the decisions it wants. Forge's Default profile makes the rest.
 

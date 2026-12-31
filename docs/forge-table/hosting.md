@@ -373,7 +373,9 @@ moved to `<data>/ended/<id>/` when the game ends.
 | `forge-table-deploy@.service`, `.timer` | Run the script every 5 minutes, as root because it restarts the unit. |
 
 The deploy script expects a pointer you publish yourself. GitHub Releases don't provide one, so with plain releases
-you install new builds by hand. What the script reads:
+you install new builds by hand. The unit expects the script in `/opt/forge-table/bin/` and two files that must
+exist: `/etc/forge-table/deploy.env`, for the `FT_*` variables below, and `/etc/forge-table/deploy-token.env`, the
+token file. What the script reads:
 
 | Variable | Default | What it is |
 |---|---|---|

@@ -17,7 +17,7 @@ import com.google.gson.JsonParser;
 import forge.ImageKeys;
 
 /**
- * Whether the Neural opponent can be seated here: mtg-ai's lobby player and ONNX
+ * Whether the Neural opponent can be seated here: the plugin's lobby player and ONNX
  * Runtime on the classpath, and a model directory with {@code latest.json}. Cheap (no class init, no model
  * load). A seat that still fails later (say, no native ONNX Runtime for this OS) falls back to the Default AI
  * through {@code GamePlayerUtil}, which tells the user with a toast.

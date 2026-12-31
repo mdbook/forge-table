@@ -258,7 +258,7 @@ public final class ChildProcessHost implements GameHost {
 
     private final Config cfg;
     /**
-     * {@code <data>/neural-games}: the mtg-ai Neural seat's training trajectories and upload retry queue, written
+     * {@code <data>/neural-games}: the plugin's Neural seat's training trajectories and upload retry queue, written
      * only by games whose owner consented to upload. Outside
      * {@code matches/}, which the constructor wipes on every router restart: this one is channel-wide and must
      * outlive restarts for the retry queue to mean anything.
@@ -266,7 +266,7 @@ public final class ChildProcessHost implements GameHost {
     private final Path neuralGamesDir;
     /**
      * {@code <neural-games>/consent/<ownerKey>/<game id>/}: one folder per consenting game, made at spawn and passed as
-     * {@code mtgai.neural.consent}. mtg-ai marks each of the game's trajectories in it and sends a queued file only
+     * {@code mtgai.neural.consent}. The plugin marks each of the game's trajectories in it and sends a queued file only
      * while its mark exists, so deleting an owner's folder ({@link #withdrawUpload}) withdraws every game of theirs
      * not yet sent, running or ended (backoff retries too). Never deleted at game end, only pruned by age.
      */
@@ -1035,7 +1035,7 @@ public final class ChildProcessHost implements GameHost {
     /**
      * Files a trajectory queued in {@code <games>/traj/} before upload consent gated the capture (marker
      * {@code .consent-gate} absent) cannot be tied to a game's owner: the names are bare game ids and the contents
-     * hold no user. mtg-ai's flush uploads everything in {@code traj/}, so the next consenting game would have shipped
+     * hold no user. The plugin's flush uploads everything in {@code traj/}, so the next consenting game would have shipped
      * a non-consenting user's hand, library and actions. Fail closed, once: move them to {@code quarantine/}, which
      * is never flushed (an operator may inspect or delete it). From then on only consenting games write to
      * {@code traj/} (see {@link #command}), so the queue is clean.
@@ -1070,8 +1070,8 @@ public final class ChildProcessHost implements GameHost {
 
     /**
      * As above; {@code neuralUploadUrl} turns on the Neural seat's upload of this game's training trajectory. Only
-     * then does the game get the shared {@code neural-games} dir: mtg-ai flushes every file in its {@code traj/}, so a
-     * game that did not consent must write nothing there. An EMPTY {@code mtgai.neural.games} is mtg-ai's
+     * then does the game get the shared {@code neural-games} dir: the plugin flushes every file in its {@code traj/}, so a
+     * game that did not consent must write nothing there. An EMPTY {@code mtgai.neural.games} is the plugin's
      * "no capture, no flush" switch (NeuralSeat / HumanGameLog treat a blank value as null dir); an absent one would
      * fall back to a default dir that still writes and flushes. {@code consent} is the game's consent folder (see
      * {@link #consentDir}); a consenting game without one gets no shared dir either.
